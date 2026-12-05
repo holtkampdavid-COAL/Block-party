@@ -9,3 +9,10 @@ A phone-first block puzzle game. Drag blocks onto an 8x8 board, fill rows and co
 - Themes, sound (Web Audio), no ads.
 
 No build step: serve the folder with any static web server and open index.html.
+
+## Hosting on the Mac
+
+Runs next to Gobble Town on the same Mac and Cloudflare Tunnel, at `https://blockparty.davidsbrainrotgames.com`.
+On the Mac: `bash mac/install.sh` (from a clone, or after cloning to ~/BrainrotGames/blockparty/app). It starts
+`server/serve.js` on port 8788, adds the subdomain to the tunnel, and checks GitHub every 15 minutes, so anything
+pushed to `main` goes live by itself.
