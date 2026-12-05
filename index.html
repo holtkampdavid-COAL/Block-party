@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1b1f4b">
+<title>Block Party</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;overscroll-behavior:none}
+body{font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;color:#fff;background:var(--bg);transition:background .4s}
+body.t-night{--bg:linear-gradient(170deg,#2a2f7a,#14163d 70%)}
+body.t-candy{--bg:linear-gradient(170deg,#ff8fc4,#8f5cff 75%)}
+body.t-ocean{--bg:linear-gradient(170deg,#25c4e0,#1747a0 75%)}
+body.t-jungle{--bg:linear-gradient(170deg,#4cc36a,#0f5a3c 75%)}
+canvas{position:fixed;inset:0;display:block}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 0;display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none}
+#hud>*{pointer-events:auto}
+.round{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.14);font-size:22px;display:grid;place-items:center}
+.scorebox{text-align:center;line-height:1}
+#best{font-size:15px;opacity:.85;font-weight:700}
+#score{font-size:46px;font-weight:900;letter-spacing:1px;margin-top:4px;text-shadow:0 3px 0 rgba(0,0,0,.25)}
+#coins{min-width:44px;height:44px;padding:0 10px;border-radius:14px;background:rgba(255,255,255,.14);display:flex;align-items:center;gap:4px;font-weight:800;font-size:17px}
+#goalbar{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 84px);height:34px;display:flex;justify-content:center;align-items:center;gap:10px;font-weight:800;font-size:16px;pointer-events:none}
+#goalbar .pill{background:rgba(0,0,0,.22);border-radius:20px;padding:6px 14px;display:flex;align-items:center;gap:6px}
+#goalbar .pill:empty{display:none}
+.dots{display:inline-flex;gap:3px}.dots i{width:7px;height:7px;border-radius:50%;background:#ffd23f}.dots i.off{background:rgba(255,255,255,.25)}
+#powers{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;justify-content:center;gap:10px}
+#powers button{position:relative;width:64px;height:58px;border-radius:16px;background:rgba(255,255,255,.16);font-size:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;box-shadow:0 4px 0 rgba(0,0,0,.2)}
+#powers button small{font-size:10px;font-weight:800;opacity:.9;margin-top:3px;letter-spacing:.3px}
+#powers button b{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:#ff4d5e;font-size:13px;display:grid;place-items:center;padding:0 5px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+#powers button b.buy{background:#ffb020;color:#3a2400}
+#powers button.on{background:#ffd23f;color:#3a2400;transform:translateY(-4px)}
+#powers button:disabled{opacity:.35}
+#tip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 84px);background:rgba(0,0,0,.55);padding:8px 14px;border-radius:14px;font-weight:700;font-size:14px;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none}
+#tip.show{opacity:1}
+#stuck{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,20,50,.92);padding:18px 20px;border-radius:22px;text-align:center;width:min(320px,86vw);display:none;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#stuck.show{display:block}
+#stuck h3{margin:0 0 6px;font-size:24px}#stuck p{margin:0 0 14px;opacity:.85}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 20px);background:rgba(10,10,35,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:5;text-align:center}
+.screen.show{display:flex}
+#menu{background:var(--bg)}
+.logo{font-size:min(15vw,64px);font-weight:900;line-height:.95;letter-spacing:1px;margin-bottom:6px}
+.logo span{display:inline-block;text-shadow:0 5px 0 rgba(0,0,0,.25);animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+.sub{opacity:.85;margin-bottom:26px;font-weight:700}
+.big{display:flex;align-items:center;gap:14px;width:min(340px,88vw);padding:14px 18px;margin:7px 0;border-radius:20px;background:#fff;color:#2a2060;font-size:21px;font-weight:900;text-align:left;box-shadow:0 6px 0 rgba(0,0,0,.22)}
+.big:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(0,0,0,.22)}
+.big .ic{font-size:30px}.big .tx{flex:1}.big .tx small{display:block;font-size:13px;font-weight:700;opacity:.6;margin-top:2px}
+.big.c1{background:#ffd23f}.big.c2{background:#3ddc84}.big.c3{background:#ff8fc4}
+.row{display:flex;gap:10px;margin-top:18px}
+.btn{padding:13px 22px;border-radius:16px;background:#fff;color:#2a2060;font-weight:900;font-size:18px;box-shadow:0 5px 0 rgba(0,0,0,.22);margin:6px}
+.btn.y{background:#ffd23f}.btn.g{background:#3ddc84}.btn.ghost{background:rgba(255,255,255,.18);color:#fff}
+#over h2{font-size:38px;margin:0 0 4px}
+#over .num{font-size:64px;font-weight:900;margin:6px 0}
+#over .info{opacity:.9;font-weight:700;margin-bottom:16px;line-height:1.5}
+#levels .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;width:min(360px,92vw);max-height:62vh;overflow-y:auto;padding:4px;touch-action:pan-y}
+#levels .lv{aspect-ratio:1;border-radius:14px;background:#fff;color:#2a2060;font-weight:900;font-size:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 4px 0 rgba(0,0,0,.2)}
+#levels .lv small{font-size:10px;letter-spacing:-1px;color:#ff9f1c}
+#levels .lv.lock{background:rgba(255,255,255,.2);color:rgba(255,255,255,.6)}
+#levels .lv.next{background:#ffd23f}
+#levels h2,#pause h2{margin:0 0 14px;font-size:32px}
+.stars{font-size:40px;letter-spacing:4px;margin:4px 0}
+</style>
+</head>
+<body class="t-night">
+<canvas id="cv"></canvas>
+
+<div id="hud">
+  <button class="round" id="pauseBtn" aria-label="Pause">⏸</button>
+  <div class="scorebox"><div id="best">👑 0</div><div id="score">0</div></div>
+  <div id="coins">🪙 <span id="coinN">0</span></div>
+</div>
+<div id="goalbar"><div class="pill" id="goal"></div><div class="pill" id="combo"></div></div>
+
+<div id="powers">
+  <button data-p="rotate"><span>🔄</span><small>TURN</small><b></b></button>
+  <button data-p="bomb"><span>💣</span><small>BOMB</small><b></b></button>
+  <button data-p="shuffle"><span>🔀</span><small>NEW</small><b></b></button>
+  <button data-p="undo"><span>↩️</span><small>UNDO</small><b></b></button>
+</div>
+<div id="tip"></div>
+
+<div id="stuck"><h3>No room!</h3><p>Use a power-up to keep going.</p><button class="btn ghost" id="giveUp">End game</button></div>
+
+<div class="screen show" id="menu">
+  <div class="logo" id="logo"></div>
+  <div class="sub">Drop blocks. Clear lines. Party.</div>
+  <button class="big c1" data-go="classic"><span class="ic">🧱</span><span class="tx">Classic<small id="mClassic">Best 0</small></span></button>
+  <button class="big c2" data-go="adventure"><span class="ic">💎</span><span class="tx">Adventure<small id="mAdv">Level 1</small></span></button>
+  <button class="big c3" data-go="daily"><span class="ic">📅</span><span class="tx">Daily Puzzle<small id="mDaily">New today!</small></span></button>
+  <div class="row">
+    <button class="round" id="soundBtn" aria-label="Sound">🔊</button>
+    <button class="round" id="themeBtn" aria-label="Theme">🎨</button>
+    <button class="round" id="helpBtn" aria-label="How to play">❓</button>
+  </div>
+</div>
+
+<div class="screen" id="levels">
+  <h2>💎 Adventure</h2>
+  <div class="grid" id="lvGrid"></div>
+  <div class="row"><button class="btn ghost" data-go="home">Back</button></div>
+</div>
+
+<div class="screen" id="pause">
+  <h2>Paused</h2>
+  <button class="btn g" id="resume">Resume</button>
+  <button class="btn" id="restart">Restart</button>
+  <button class="btn ghost" data-go="home">Home</button>
+</div>
+
+<div class="screen" id="help">
+  <h2>How to play</h2>
+  <div class="info" style="max-width:340px;line-height:1.5;font-weight:700;text-align:left">
+    • Drag the 3 blocks onto the board.<br>
+    • Fill a whole row or column to clear it.<br>
+    • Clear lines in a row for a <b>combo</b>. The dots show how many moves you have left to keep it going.<br>
+    • Clear many lines at once for big points.<br>
+    • When no block fits, the game is over.<br>
+    • Power-ups: 🔄 turn a block, 💣 blast a 3x3 area, 🔀 get new blocks, ↩️ undo. Earn 🪙 coins to buy more.<br>
+    • Adventure: clear the lines with 💎 gems to collect them all.
+  </div>
+  <button class="btn y" data-go="home">Got it</button>
+</div>
+
+<div class="screen" id="over">
+  <h2 id="oTitle">Game Over</h2>
+  <div class="stars" id="oStars"></div>
+  <div class="num" id="oScore">0</div>
+  <div class="info" id="oInfo"></div>
+  <button class="btn y" id="oMain">Play again</button>
+  <button class="btn ghost" data-go="home">Home</button>
+</div>
+
+<script src="game.js?v=1"></script>
+</body>
+</html>

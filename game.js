@@ -1,0 +1,553 @@
+'use strict';
+/* Block Party: a phone-first block puzzle. No build step. */
+const N = 8;
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+// ---------- colors ----------
+function mix(a, b, t) {
+  const p = x => [1, 3, 5].map(i => parseInt(x.substr(i, 2), 16));
+  const A = p(a), B = p(b);
+  return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',') + ')';
+}
+const PAL = ['#ff4d5e', '#ff9f1c', '#ffd23f', '#3ddc84', '#22c7d6', '#3a86ff', '#8b5cf6', '#ff5fa2']
+  .map(c => ({ c, d: mix(c, '#000000', .32), l: mix(c, '#ffffff', .5) }));
+const THEMES = {
+  night: { board: 'rgba(8,10,40,.55)', cell: 'rgba(255,255,255,.07)' },
+  candy: { board: 'rgba(70,20,110,.45)', cell: 'rgba(255,255,255,.13)' },
+  ocean: { board: 'rgba(5,30,80,.5)', cell: 'rgba(255,255,255,.1)' },
+  jungle: { board: 'rgba(5,40,25,.5)', cell: 'rgba(255,255,255,.1)' },
+};
+const THEME_ORDER = Object.keys(THEMES);
+
+// ---------- shapes ----------
+const BASE = [
+  ['X', 3], ['XX', 6], ['XXX', 7], ['XXXX', 6], ['XXXXX', 4],
+  ['XX/XX', 7], ['XXX/XXX/XXX', 3], ['XXX/XXX', 5],
+  ['X./XX', 7], ['X./X./XX', 6], ['X../X../XXX', 4],
+  ['XXX/.X.', 5], ['XX./.XX', 4], ['X./.X', 2],
+];
+function parse(s) { const o = []; s.split('/').forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'X') o.push([r, c]); })); return o; }
+function norm(cells) {
+  const mr = Math.min(...cells.map(a => a[0])), mc = Math.min(...cells.map(a => a[1]));
+  return cells.map(([r, c]) => [r - mr, c - mc]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+const rot = cells => norm(cells.map(([r, c]) => [c, -r]));
+const flip = cells => norm(cells.map(([r, c]) => [r, -c]));
+const key = cells => cells.map(a => a.join(',')).join(';');
+const SHAPES = BASE.map(([s, w]) => {
+  const vars = [], seen = new Set(), base = norm(parse(s));
+  for (const m of [base, flip(base)]) { let x = m; for (let i = 0; i < 4; i++) { const k = key(x); if (!seen.has(k)) { seen.add(k); vars.push(x); } x = rot(x); } }
+  return { vars, w, size: base.length };
+});
+function mkPiece(cells, color) {
+  return { cells, color, h: Math.max(...cells.map(a => a[0])) + 1, w: Math.max(...cells.map(a => a[1])) + 1 };
+}
+
+// ---------- random ----------
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let rnd = Math.random;
+
+// ---------- save ----------
+const SAVE_KEY = 'blockparty';
+const LS = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }, del(k) { try { localStorage.removeItem(k); } catch (e) { } } };
+const S = Object.assign({
+  best: 0, coins: 60, inv: { rotate: 2, bomb: 2, shuffle: 2, undo: 2 }, sound: true, theme: 'night',
+  adv: [], // stars per level (index 0 = level 1)
+  daily: { date: '', best: 0, streak: 0, last: '' }, games: 0,
+}, JSON.parse(LS.get(SAVE_KEY) || '{}'));
+const persist = () => LS.set(SAVE_KEY, JSON.stringify(S));
+const PRICE = { rotate: 25, bomb: 40, shuffle: 30, undo: 20 };
+const LINE = [0, 10, 30, 60, 100, 150, 210, 280, 360, 450, 550, 660, 780, 910, 1050, 1200, 1360];
+const LEVELS = 60, DAILY_SETS = 15;
+
+// ---------- game state ----------
+let G = null;
+const emptyBoard = () => Array.from({ length: N }, () => Array(N).fill(null));
+function newGame(mode, level) {
+  rnd = Math.random;
+  G = { mode, board: emptyBoard(), tray: [], score: 0, combo: 0, since: 0, moves: 0, lines: 0, level: level || 0,
+    gemsLeft: 0, gemsTotal: 0, sets: 0, stuck: false, over: false, undo: null, rotFree: -1, coinsEarned: 0 };
+  if (mode === 'adventure') buildLevel(level);
+  if (mode === 'daily') { const d = today(); rnd = mulberry(+d.replace(/-/g, '')); prefill(6, 0); }
+  G.tray = genSet();
+  G.sets = 1;
+  startPlay();
+}
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function prefill(count, gems) {
+  let tries = 0, placed = [];
+  while (placed.length < count && tries++ < 500) {
+    const r = rnd() * N | 0, c = rnd() * N | 0;
+    if (G.board[r][c]) continue;
+    const rowN = G.board[r].filter(Boolean).length, colN = G.board.filter(row => row[c]).length;
+    if (rowN >= N - 2 || colN >= N - 2) continue;
+    G.board[r][c] = { k: rnd() * PAL.length | 0 };
+    placed.push([r, c]);
+  }
+  for (let i = 0; i < gems && placed.length; i++) {
+    const j = rnd() * placed.length | 0; const [r, c] = placed.splice(j, 1)[0];
+    G.board[r][c].gem = true;
+  }
+}
+function buildLevel(n) {
+  rnd = mulberry(n * 7919 + 13);
+  const fill = Math.min(8 + n * 0.8, 30) | 0;
+  const gems = Math.min(3 + Math.floor(n / 3), 14);
+  prefill(fill, gems);
+  G.gemsTotal = G.gemsLeft = countGems();
+  G.par = G.gemsTotal * 2 + 6;
+  rnd = Math.random;
+}
+const countGems = () => G.board.flat().filter(b => b && b.gem).length;
+const filled = () => G.board.flat().filter(Boolean).length;
+
+function fits(p, r, c, board = G.board) {
+  for (const [dr, dc] of p.cells) { const y = r + dr, x = c + dc; if (y < 0 || x < 0 || y >= N || x >= N || board[y][x]) return false; }
+  return true;
+}
+function canFitAny(p, board = G.board) {
+  for (let r = 0; r <= N - p.h; r++) for (let c = 0; c <= N - p.w; c++) if (fits(p, r, c, board)) return true;
+  return false;
+}
+function randPiece(fill) {
+  let tot = 0;
+  const ws = SHAPES.map(s => { let w = s.w; if (fill > .45 && s.size >= 5) w *= .35; if (fill > .45 && s.size <= 3) w *= 1.8; tot += w; return w; });
+  let x = rnd() * tot, i = 0; while (x > ws[i]) { x -= ws[i]; i++; }
+  const sh = SHAPES[i];
+  return mkPiece(sh.vars[rnd() * sh.vars.length | 0], rnd() * PAL.length | 0);
+}
+// Fairer than the classics: try hard to deal a set where every piece fits somewhere.
+function genSet() {
+  const fill = filled() / 64; let best = null;
+  for (let t = 0; t < 30; t++) {
+    const set = [0, 1, 2].map(() => randPiece(fill));
+    const n = set.filter(p => canFitAny(p)).length;
+    if (!best || n > best.n) best = { set, n };
+    if (n === 3) break;
+  }
+  return best.set;
+}
+
+// ---------- layout ----------
+let W, H, dpr, bs, cell, bx, by, trayY, trayH, ts;
+function layout() {
+  dpr = Math.min(window.devicePixelRatio || 1, 3); W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const top = $('goalbar').getBoundingClientRect().bottom + 8;
+  const bottom = $('powers').getBoundingClientRect().top - 6;
+  const avail = bottom - top;
+  bs = Math.min(W - 20, avail / 1.42, 560);
+  cell = bs / N; bx = (W - bs) / 2;
+  trayH = cell * 3.1;
+  const used = bs + cell * .35 + trayH;
+  by = top + Math.max(0, (avail - used) * .35);
+  trayY = by + bs + cell * .35;
+  ts = Math.min(cell * .55, (W / 3 - 14) / 5);
+}
+
+// ---------- drawing ----------
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function block(x, y, s, k, alpha = 1, gem = false) {
+  const P = PAL[k]; ctx.globalAlpha = alpha;
+  const i = s * .045; x += i; y += i; s -= i * 2; const r = s * .2;
+  ctx.fillStyle = P.d; rr(x, y, s, s, r); ctx.fill();
+  ctx.fillStyle = P.c; rr(x, y, s, s * .88, r); ctx.fill();
+  ctx.fillStyle = P.l; ctx.globalAlpha = alpha * .7; rr(x + s * .14, y + s * .09, s * .72, s * .17, s * .09); ctx.fill();
+  ctx.globalAlpha = alpha;
+  if (gem) {
+    const cx = x + s / 2, cy = y + s * .47, g = s * .26;
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(cx, cy - g); ctx.lineTo(cx + g, cy); ctx.lineTo(cx, cy + g); ctx.lineTo(cx - g, cy); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = P.d; const h = g * .5; ctx.beginPath(); ctx.moveTo(cx, cy - h); ctx.lineTo(cx + h, cy); ctx.lineTo(cx, cy + h); ctx.lineTo(cx - h, cy); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawPiece(p, x, y, s, alpha = 1) { for (const [r, c] of p.cells) block(x + c * s, y + r * s, s, p.color, alpha); }
+
+const fx = { pops: [], clears: [], parts: [], texts: [], shake: 0 };
+let drag = null, powerMode = null, last = 0;
+
+function snapOf(d) {
+  const p = G.tray[d.i];
+  const lift = d.touch ? cell * 1.0 : 0;
+  const cx = d.x - p.w * cell / 2, cy = d.y - lift - p.h * cell / 2 - (d.touch ? p.h * cell / 2 : 0);
+  const c = Math.round((cx - bx) / cell), r = Math.round((cy - by) / cell);
+  return { px: cx, py: cy, r, c, ok: fits(p, r, c) };
+}
+function wouldClear(p, r, c) {
+  const b = G.board.map(row => row.slice());
+  for (const [dr, dc] of p.cells) b[r + dr][c + dc] = { k: p.color };
+  const rows = [], cols = [];
+  for (let y = 0; y < N; y++) if (b[y].every(Boolean)) rows.push(y);
+  for (let x = 0; x < N; x++) if (b.every(row => row[x])) cols.push(x);
+  return { rows, cols };
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  if (!G) return;
+  const th = THEMES[S.theme];
+  ctx.save();
+  if (fx.shake > 0) ctx.translate((Math.random() - .5) * fx.shake, (Math.random() - .5) * fx.shake);
+  ctx.fillStyle = th.board; rr(bx - 7, by - 7, bs + 14, bs + 14, 16); ctx.fill();
+  if (powerMode === 'bomb') { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.globalAlpha = .6 + .4 * Math.sin(last / 120); rr(bx - 7, by - 7, bs + 14, bs + 14, 16); ctx.stroke(); ctx.globalAlpha = 1; }
+  // preview
+  let snap = null, hl = null;
+  if (drag) { snap = snapOf(drag); if (snap.ok) { const w = wouldClear(G.tray[drag.i], snap.r, snap.c); hl = new Set(); w.rows.forEach(y => { for (let x = 0; x < N; x++) hl.add(y * N + x); }); w.cols.forEach(x => { for (let y = 0; y < N; y++) hl.add(y * N + x); }); } }
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const x = bx + c * cell, y = by + r * cell, b = G.board[r][c];
+    ctx.fillStyle = th.cell; rr(x + cell * .05, y + cell * .05, cell * .9, cell * .9, cell * .18); ctx.fill();
+    if (b) {
+      let s = cell, o = 0;
+      const pop = fx.pops.find(p => p.r === r && p.c === c);
+      if (pop) { const k = 1 + .18 * Math.sin(Math.min(pop.t / .22, 1) * Math.PI); s = cell * k; o = (cell - s) / 2; }
+      block(x + o, y + o, s, hl && hl.has(r * N + c) ? G.tray[drag.i].color : b.k, 1, b.gem);
+    }
+  }
+  if (snap && snap.ok) {
+    const p = G.tray[drag.i];
+    for (const [dr, dc] of p.cells) {
+      const id = (snap.r + dr) * N + snap.c + dc;
+      block(bx + (snap.c + dc) * cell, by + (snap.r + dr) * cell, cell, p.color, hl && hl.has(id) ? .95 : .42);
+    }
+  }
+  for (const f of fx.clears) {
+    const t = Math.max(0, f.t - f.delay) / .3; if (t >= 1) continue;
+    const s = cell * (1 - t * .9), o = (cell - s) / 2;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    block(bx + f.c * cell + o, by + f.r * cell + o, s, f.k, 1 - t * .6, f.gem); ctx.restore();
+  }
+  ctx.restore();
+  // tray
+  for (let i = 0; i < 3; i++) {
+    const p = G.tray[i]; if (!p || (drag && drag.i === i)) continue;
+    const s = ts, cx = W * (i + .5) / 3, cy = trayY + trayH / 2;
+    const ok = canFitAny(p);
+    drawPiece(p, cx - p.w * s / 2, cy - p.h * s / 2, s, ok ? 1 : .3);
+    if (G.rotFree === i || powerMode === 'rotate') {
+      ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 5]);
+      rr(cx - W / 6 + 8, trayY + 4, W / 3 - 16, trayH - 8, 14); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  if (drag) { const p = G.tray[drag.i]; drawPiece(p, snap.px, snap.py, cell * .96); }
+  // particles
+  for (const q of fx.parts) { ctx.globalAlpha = Math.max(0, 1 - q.t / q.life); ctx.fillStyle = q.col; ctx.fillRect(q.x - q.s / 2, q.y - q.s / 2, q.s, q.s); }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const t of fx.texts) {
+    const k = t.t / t.life; ctx.globalAlpha = k < .7 ? 1 : 1 - (k - .7) / .3;
+    const sc = k < .15 ? .6 + k / .15 * .4 : 1;
+    ctx.font = `900 ${t.size * sc}px ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif`;
+    ctx.lineWidth = t.size / 6; ctx.strokeStyle = 'rgba(0,0,0,.35)';
+    ctx.strokeText(t.text, t.x, t.y - k * 40); ctx.fillStyle = t.col; ctx.fillText(t.text, t.x, t.y - k * 40);
+  }
+  ctx.globalAlpha = 1;
+}
+function tick(ts2) {
+  const dt = Math.min(.05, (ts2 - last) / 1000 || 0); last = ts2;
+  fx.pops.forEach(p => p.t += dt); fx.pops = fx.pops.filter(p => p.t < .25);
+  fx.clears.forEach(p => p.t += dt); fx.clears = fx.clears.filter(p => p.t < p.delay + .3);
+  fx.parts.forEach(q => { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 900 * dt; }); fx.parts = fx.parts.filter(q => q.t < q.life);
+  fx.texts.forEach(t => t.t += dt); fx.texts = fx.texts.filter(t => t.t < t.life);
+  fx.shake = Math.max(0, fx.shake - dt * 40);
+  draw();
+  requestAnimationFrame(tick);
+}
+function burst(x, y, col, n = 5, power = 1) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = (120 + Math.random() * 260) * power; fx.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, t: 0, life: .5 + Math.random() * .4, s: 4 + Math.random() * 6, col }); }
+  if (fx.parts.length > 600) fx.parts.splice(0, fx.parts.length - 600);
+}
+function floatText(text, x, y, col = '#fff', size = 30, life = 1) { fx.texts.push({ text, x, y, col, size, t: 0, life }); }
+
+// ---------- sound ----------
+let AC = null;
+function tone(f, d, type = 'sine', v = .12, when = 0, slide = 0) {
+  if (!S.sound) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(f * slide, t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + .02);
+  } catch (e) { /* no audio */ }
+}
+const SND = {
+  pick: () => tone(520, .06, 'triangle', .08),
+  place: () => { tone(180, .09, 'square', .07); tone(120, .12, 'sine', .15); },
+  clear: (n, combo) => { const base = 440 * Math.pow(2, Math.min(combo, 10) / 12); [0, 4, 7, 12, 16].slice(0, 2 + n).forEach((s, i) => tone(base * Math.pow(2, s / 12), .18, 'triangle', .12, i * .06)); },
+  bad: () => tone(160, .15, 'sawtooth', .05, 0, .7),
+  bomb: () => { tone(90, .4, 'sawtooth', .18, 0, .3); tone(60, .5, 'sine', .25); },
+  win: () => [0, 4, 7, 12].forEach((s, i) => tone(523 * Math.pow(2, s / 12), .25, 'triangle', .14, i * .1)),
+  over: () => [0, -3, -7].forEach((s, i) => tone(330 * Math.pow(2, s / 12), .3, 'triangle', .1, i * .15)),
+  coin: () => { tone(988, .08, 'square', .05); tone(1319, .15, 'square', .05, .07); },
+};
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { } };
+
+// ---------- moves ----------
+function snapshot() { return JSON.stringify({ board: G.board, tray: G.tray, score: G.score, combo: G.combo, since: G.since, moves: G.moves, lines: G.lines, gemsLeft: G.gemsLeft, sets: G.sets }); }
+function place(i, r, c) {
+  const p = G.tray[i];
+  G.undo = snapshot();
+  for (const [dr, dc] of p.cells) { G.board[r + dr][c + dc] = { k: p.color }; fx.pops.push({ r: r + dr, c: c + dc, t: 0 }); }
+  G.tray[i] = null; if (G.rotFree === i) G.rotFree = -1;
+  let pts = p.cells.length;
+  const rows = [], cols = [];
+  for (let y = 0; y < N; y++) if (G.board[y].every(Boolean)) rows.push(y);
+  for (let x = 0; x < N; x++) if (G.board.every(row => row[x])) cols.push(x);
+  const L = rows.length + cols.length;
+  const midX = bx + (c + p.w / 2) * cell, midY = by + (r + p.h / 2) * cell;
+  if (L) {
+    const ids = new Set();
+    rows.forEach(y => { for (let x = 0; x < N; x++) ids.add(y * N + x); });
+    cols.forEach(x => { for (let y = 0; y < N; y++) ids.add(y * N + x); });
+    const gems = clearCells(ids, midX, midY, p.color);
+    G.combo++; G.since = 0;
+    const gain = LINE[Math.min(L, LINE.length - 1)] * G.combo;
+    pts += gain; G.lines += L;
+    const words = ['', '', 'Nice!', 'Great!', 'Amazing!', 'Unreal!', 'LEGENDARY!'];
+    if (L >= 2) floatText(words[Math.min(L, 6)], W / 2, by + bs * .38, '#ffd23f', 46, 1.2);
+    if (G.combo >= 2) floatText('Combo ' + G.combo, W / 2, by + bs * .52, '#ff8fc4', 34, 1.1);
+    fx.shake = Math.min(18, 4 + L * 3);
+    SND.clear(L, G.combo); buzz(L > 1 ? [20, 30, 20] : 20);
+    addCoins(L, false);
+    if (gems) { G.gemsLeft -= gems; }
+    if (!filled()) { pts += 300; floatText('ALL CLEAR! +300', W / 2, by + bs * .66, '#3ddc84', 36, 1.5); addCoins(10, false); }
+  } else {
+    G.since++; if (G.since >= 3 && G.combo) { G.combo = 0; }
+    SND.place(); buzz(8);
+  }
+  G.score += pts; G.moves++;
+  floatText('+' + pts, midX, midY, '#fff', L ? 30 : 22, .8);
+  if (G.tray.every(x => !x)) {
+    if (G.mode === 'daily' && G.sets >= DAILY_SETS) { refresh(); save(); return setTimeout(() => finish(false), 700); }
+    G.tray = genSet(); G.sets++;
+  }
+  refresh(); afterMove();
+}
+function clearCells(ids, ox, oy, k) {
+  let gems = 0;
+  ids.forEach(id => {
+    const y = id / N | 0, x = id % N, b = G.board[y][x]; if (!b) return;
+    if (b.gem) gems++;
+    const d = Math.hypot(x - (ox - bx) / cell, y - (oy - by) / cell);
+    fx.clears.push({ r: y, c: x, k: b.k, gem: b.gem, t: 0, delay: d * .025 });
+    burst(bx + (x + .5) * cell, by + (y + .5) * cell, PAL[b.k].c, b.gem ? 10 : 4);
+    G.board[y][x] = null;
+  });
+  return gems;
+}
+function afterMove() {
+  if (G.mode === 'adventure' && G.gemsLeft <= 0) { save(); return setTimeout(() => finish(true), 700); }
+  checkStuck(); save();
+}
+function checkStuck() {
+  const any = G.tray.some(p => p && canFitAny(p));
+  G.stuck = !any;
+  if (!G.stuck) { $('stuck').classList.remove('show'); return; }
+  const canHelp = ['bomb', 'shuffle', 'undo', 'rotate'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
+  if (canHelp) setTimeout(() => { if (G && G.stuck && !G.over) $('stuck').classList.add('show'); }, 450);
+  else setTimeout(() => finish(false), 800);
+}
+function addCoins(n, sound = true) { S.coins += n; G.coinsEarned += n; persist(); if (sound) SND.coin(); refresh(); }
+
+// ---------- power-ups ----------
+function usePower(k) {
+  if (!G || G.over) return;
+  if (powerMode === k) { powerMode = null; tip(''); refresh(); return; }
+  if (k === 'undo' && !G.undo) return tip('Nothing to undo yet');
+  if (!S.inv[k]) {
+    if (S.coins < PRICE[k]) { SND.bad(); return tip(`Need 🪙${PRICE[k]} to buy`); }
+    S.coins -= PRICE[k]; S.inv[k]++; persist(); SND.coin(); tip(`Bought ${k} for 🪙${PRICE[k]}`);
+  }
+  if (k === 'rotate') { powerMode = 'rotate'; tip('Tap a block to turn it'); }
+  if (k === 'bomb') { powerMode = 'bomb'; tip('Tap the board to blast 3x3'); }
+  if (k === 'shuffle') {
+    S.inv.shuffle--; G.undo = null;
+    const keep = G.tray.map(p => !!p); const fresh = genSet();
+    G.tray = G.tray.map((p, i) => keep[i] ? fresh[i] : null);
+    if (G.tray.every(x => !x)) G.tray = fresh;
+    G.rotFree = -1; SND.coin(); afterMove();
+  }
+  if (k === 'undo') {
+    S.inv.undo--; Object.assign(G, JSON.parse(G.undo)); G.undo = null; G.rotFree = -1; SND.pick(); afterMove();
+  }
+  persist(); refresh();
+}
+function rotatePiece(i) {
+  const p = G.tray[i]; if (!p) return;
+  if (G.rotFree !== i) { S.inv.rotate--; persist(); G.rotFree = i; }
+  G.tray[i] = mkPiece(rot(p.cells), p.color);
+  powerMode = null; tip('Tap it again to keep turning'); SND.pick(); refresh(); checkStuck(); save();
+}
+function bombAt(r, c) {
+  S.inv.bomb--; persist(); powerMode = null; tip('');
+  G.undo = null;
+  const ids = new Set();
+  for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) if (y >= 0 && x >= 0 && y < N && x < N) ids.add(y * N + x);
+  const cx = bx + (c + .5) * cell, cy = by + (r + .5) * cell;
+  const gems = clearCells(ids, cx, cy, 0); G.gemsLeft -= gems;
+  burst(cx, cy, '#ffd23f', 30, 1.6); fx.shake = 22; SND.bomb(); buzz([40, 30, 60]);
+  refresh(); afterMove();
+}
+let tipT = 0;
+function tip(t) { const el = $('tip'); el.textContent = t; el.classList.toggle('show', !!t); clearTimeout(tipT); if (t) tipT = setTimeout(() => el.classList.remove('show'), 2200); }
+
+// ---------- input ----------
+function trayIndexAt(x, y) {
+  if (y < trayY - cell * .3 || y > trayY + trayH + cell * .6) return -1;
+  return Math.max(0, Math.min(2, Math.floor(x / (W / 3))));
+}
+cv.addEventListener('pointerdown', e => {
+  if (!G || G.over) return;
+  if (AC && AC.state === 'suspended') AC.resume();
+  const x = e.clientX, y = e.clientY;
+  if (powerMode === 'bomb') {
+    const c = Math.floor((x - bx) / cell), r = Math.floor((y - by) / cell);
+    if (r >= 0 && c >= 0 && r < N && c < N) bombAt(r, c);
+    return;
+  }
+  const i = trayIndexAt(x, y);
+  if (i < 0 || !G.tray[i]) { if (powerMode) { powerMode = null; tip(''); refresh(); } return; }
+  if (powerMode === 'rotate' || G.rotFree === i) { drag = { i, x, y, sx: x, sy: y, touch: e.pointerType !== 'mouse', id: e.pointerId, maybeTap: true }; }
+  else drag = { i, x, y, sx: x, sy: y, touch: e.pointerType !== 'mouse', id: e.pointerId };
+  cv.setPointerCapture(e.pointerId);
+  if (!drag.maybeTap) SND.pick();
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.maybeTap && Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 12) { drag.maybeTap = false; if (powerMode === 'rotate') { powerMode = null; tip(''); } }
+});
+const endDrag = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  if (d.maybeTap) return rotatePiece(d.i);
+  const s = snapOf(d);
+  if (s.ok) place(d.i, s.r, s.c);
+  else if (d.y < trayY - cell) SND.bad();
+};
+cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) drag = null; });
+
+// ---------- UI ----------
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); }
+function refresh() {
+  $('coinN').textContent = S.coins;
+  if (!G) return;
+  $('score').textContent = G.score;
+  const best = G.mode === 'classic' ? S.best : G.mode === 'daily' ? (S.daily.date === today() ? S.daily.best : 0) : 0;
+  $('best').textContent = G.mode === 'adventure' ? `Level ${G.level}` : `👑 ${Math.max(best, G.score)}`;
+  $('goal').innerHTML = G.mode === 'adventure' ? `💎 ${Math.max(0, G.gemsLeft)} left` : G.mode === 'daily' ? `📅 Set ${G.sets}/${DAILY_SETS}` : '';
+  $('combo').innerHTML = G.combo ? `🔥 Combo ${G.combo} <span class="dots">${[0, 1, 2].map(j => `<i class="${j < 3 - G.since ? '' : 'off'}"></i>`).join('')}</span>` : '';
+  document.querySelectorAll('#powers button').forEach(b => {
+    const k = b.dataset.p, n = S.inv[k], badge = b.querySelector('b');
+    badge.textContent = n > 0 ? n : '🪙' + PRICE[k]; badge.className = n > 0 ? '' : 'buy';
+    b.classList.toggle('on', powerMode === k);
+    b.disabled = k === 'undo' && !G.undo;
+  });
+}
+function save() {
+  if (!G) return;
+  if (G.mode === 'classic' && !G.over) LS.set(SAVE_KEY + '_classic', JSON.stringify(Object.assign({}, G, { undo: null })));
+}
+function startPlay() {
+  powerMode = null; drag = null; fx.clears = []; fx.parts = []; fx.texts = []; fx.pops = [];
+  show(null); $('stuck').classList.remove('show');
+  document.body.classList.add('playing');
+  layout(); refresh(); checkStuck(); save();
+}
+function finish(win) {
+  if (!G || G.over) return;
+  G.over = true; G.stuck = false; $('stuck').classList.remove('show'); powerMode = null;
+  let title = 'Game Over', info = '', main = 'Play again', stars = '';
+  if (G.mode === 'classic') {
+    LS.del(SAVE_KEY + '_classic');
+    const newBest = G.score > S.best; if (newBest) S.best = G.score;
+    const bonus = Math.floor(G.score / 100); if (bonus) addCoins(bonus, false);
+    title = newBest && G.score > 0 ? '🎉 New Best!' : 'Game Over';
+    info = `Best ${S.best} · ${G.lines} lines<br>🪙 +${G.coinsEarned} coins`;
+    if (newBest && G.score > 0) confetti();
+  } else if (G.mode === 'adventure') {
+    if (win) {
+      const st = G.moves <= G.par ? 3 : G.moves <= G.par * 1.5 ? 2 : 1;
+      S.adv[G.level - 1] = Math.max(S.adv[G.level - 1] || 0, st);
+      addCoins(10 + G.level, false);
+      title = `Level ${G.level} done!`; stars = '⭐'.repeat(st) + '☆'.repeat(3 - st);
+      info = `${G.moves} moves · 🪙 +${G.coinsEarned} coins`; main = G.level < LEVELS ? 'Next level' : 'Play again';
+      confetti(); SND.win();
+    } else { title = 'Out of room!'; info = `💎 ${G.gemsLeft} gems were left`; main = 'Try again'; }
+  } else {
+    const d = today(), first = S.daily.date !== d;
+    if (first) {
+      const y = new Date(); y.setDate(y.getDate() - 1);
+      const yd = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
+      S.daily.streak = S.daily.last === yd ? S.daily.streak + 1 : 1; S.daily.last = d; S.daily.date = d; S.daily.best = 0;
+      addCoins(15, false);
+    }
+    const nb = G.score > S.daily.best; if (nb) S.daily.best = G.score;
+    title = G.sets >= DAILY_SETS && G.tray.every(x => !x) ? '📅 Puzzle done!' : '📅 Out of room!';
+    info = `Today's best ${S.daily.best} · 🔥 ${S.daily.streak} day streak<br>Come back tomorrow for a new puzzle`;
+    main = 'Try again';
+    if (nb) confetti();
+  }
+  S.games++; persist();
+  if (!win) SND.over();
+  $('oTitle').innerHTML = title; $('oScore').textContent = G.score; $('oInfo').innerHTML = info; $('oMain').textContent = main; $('oStars').textContent = stars;
+  setTimeout(() => show('over'), win ? 900 : 300);
+  refresh(); menuText();
+}
+function confetti() { for (let i = 0; i < 6; i++) setTimeout(() => burst(W * (.2 + Math.random() * .6), H * .3, PAL[i % PAL.length].c, 25, 1.4), i * 120); }
+$('oMain').onclick = () => {
+  if (G.mode === 'adventure' && G.gemsLeft <= 0 && G.level < LEVELS) newGame('adventure', G.level + 1);
+  else newGame(G.mode, G.level);
+};
+$('pauseBtn').onclick = () => { if (G && !G.over) show('pause'); };
+$('resume').onclick = () => show(null);
+$('restart').onclick = () => { if (G.mode === 'classic') LS.del(SAVE_KEY + '_classic'); newGame(G.mode, G.level); };
+$('giveUp').onclick = () => finish(false);
+document.querySelectorAll('#powers button').forEach(b => b.onclick = () => usePower(b.dataset.p));
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+function go(where) {
+  if (where === 'home') { menuText(); show('menu'); return; }
+  if (where === 'classic') {
+    const s = LS.get(SAVE_KEY + '_classic');
+    if (s) { try { G = JSON.parse(s); G.undo = null; return startPlay(); } catch (e) { } }
+    return newGame('classic');
+  }
+  if (where === 'adventure') { buildLevelGrid(); show('levels'); return; }
+  if (where === 'daily') return newGame('daily');
+}
+function nextLevel() { let i = 0; while (S.adv[i]) i++; return Math.min(i + 1, LEVELS); }
+function buildLevelGrid() {
+  const nx = nextLevel(), g = $('lvGrid'); g.innerHTML = '';
+  for (let n = 1; n <= LEVELS; n++) {
+    const b = document.createElement('button'); const st = S.adv[n - 1] || 0;
+    b.className = 'lv' + (n > nx ? ' lock' : n === nx ? ' next' : '');
+    b.innerHTML = n > nx ? '🔒' : `${n}<small>${'★'.repeat(st)}</small>`;
+    if (n <= nx) b.onclick = () => newGame('adventure', n);
+    g.appendChild(b);
+  }
+  setTimeout(() => { const el = g.querySelector('.next'); if (el) el.scrollIntoView({ block: 'center' }); }, 0);
+}
+function menuText() {
+  const cont = LS.get(SAVE_KEY + '_classic');
+  $('mClassic').textContent = (cont ? 'Continue · ' : '') + 'Best ' + S.best;
+  $('mAdv').textContent = 'Level ' + nextLevel() + ' · ' + S.adv.reduce((a, b) => a + (b || 0), 0) + ' ★';
+  $('mDaily').textContent = S.daily.date === today() ? `Today's best ${S.daily.best} · 🔥 ${S.daily.streak}` : (S.daily.streak ? `New puzzle! 🔥 ${S.daily.streak} day streak` : 'New puzzle today!');
+  $('soundBtn').textContent = S.sound ? '🔊' : '🔇';
+  $('coinN').textContent = S.coins;
+}
+$('soundBtn').onclick = () => { S.sound = !S.sound; persist(); menuText(); };
+$('themeBtn').onclick = () => { S.theme = THEME_ORDER[(THEME_ORDER.indexOf(S.theme) + 1) % THEME_ORDER.length]; applyTheme(); persist(); };
+$('helpBtn').onclick = () => show('help');
+function applyTheme() { document.body.className = 't-' + S.theme; }
+(function logo() {
+  const cols = ['#ff4d5e', '#ff9f1c', '#ffd23f', '#3ddc84', '#22c7d6', '#3a86ff', '#8b5cf6', '#ff5fa2'];
+  $('logo').innerHTML = 'BLOCK<br>PARTY'.split(/(<br>)/).map(part => part === '<br>' ? part : [...part].map((ch, i) => `<span style="color:${cols[(i + (part === 'PARTY' ? 3 : 0)) % 8]};animation-delay:${i * .12}s">${ch}</span>`).join('')).join('');
+})();
+addEventListener('resize', () => { layout(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+applyTheme(); menuText(); layout(); requestAnimationFrame(tick);
+window.BP = { get G() { return G; }, place, newGame, fits, layout: () => ({ bx, by, cell, trayY, trayH, W }) };
