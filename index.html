@@ -131,7 +131,6 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 <div id="goalbar"><div class="pill" id="goal"></div><div class="pill" id="combo"></div></div>
 
 <div id="powers">
-  <button data-p="rotate"><span>🔄</span><small>TURN</small><b></b></button>
   <button data-p="bomb"><span>💣</span><small>BOMB</small><b></b></button>
   <button data-p="shuffle"><span>🔀</span><small>NEW</small><b></b></button>
   <button data-p="undo"><span>↩️</span><small>UNDO</small><b></b></button>
@@ -171,7 +170,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
     <button class="pill" id="themeBtn" aria-label="Theme">🎨</button>
     <button class="pill" id="helpBtn">❓ How to play</button>
   </div>
-  <div class="how">Drag the blocks onto the board · fill a row or column to clear it</div>
+  <div class="how">Tap a block to turn it · drag it onto the board · fill a row or column to clear it</div>
 </div>
 
 <div class="screen" id="who">
@@ -227,7 +226,8 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
     • Clear lines in a row for a <b>combo</b>. The dots show how many moves you have left to keep it going.<br>
     • Clear many lines at once for big points.<br>
     • When no block fits, the game is over.<br>
-    • Power-ups: 🔄 turn a block, 💣 blast a 3x3 area, 🔀 get new blocks, ↩️ undo. Earn 🪙 coins to buy more.<br>
+    • Tap a block to turn it, then drag it in.<br>
+    • Power-ups: 💣 blast a 3x3 area, 🔀 get new blocks, ↩️ undo. Earn 🪙 coins to buy more.<br>
     • Adventure: clear the lines with 💎 gems to collect them all.
   </div>
   <button class="btn y" data-go="home">Got it</button>
@@ -243,6 +243,6 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 </div>
 
 <script src="shared/core.js?v=4"></script>
-<script src="game.js?v=4"></script>
+<script src="game.js?v=5"></script>
 </body>
 </html>

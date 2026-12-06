@@ -198,7 +198,7 @@ function draw() {
   if (powerMode === 'bomb') { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.globalAlpha = .6 + .4 * Math.sin(last / 120); rr(bx - 7, by - 7, bs + 14, bs + 14, 16); ctx.stroke(); ctx.globalAlpha = 1; }
   // preview
   let snap = null, hl = null;
-  if (drag) { snap = snapOf(drag); if (snap.ok) { const w = wouldClear(G.tray[drag.i], snap.r, snap.c); hl = new Set(); w.rows.forEach(y => { for (let x = 0; x < N; x++) hl.add(y * N + x); }); w.cols.forEach(x => { for (let y = 0; y < N; y++) hl.add(y * N + x); }); } }
+  if (drag && !drag.maybeTap) { snap = snapOf(drag); if (snap.ok) { const w = wouldClear(G.tray[drag.i], snap.r, snap.c); hl = new Set(); w.rows.forEach(y => { for (let x = 0; x < N; x++) hl.add(y * N + x); }); w.cols.forEach(x => { for (let y = 0; y < N; y++) hl.add(y * N + x); }); } }
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
     const x = bx + c * cell, y = by + r * cell, b = G.board[r][c];
     ctx.fillStyle = th.cell; rr(x + cell * .05, y + cell * .05, cell * .9, cell * .9, cell * .18); ctx.fill();
@@ -225,16 +225,16 @@ function draw() {
   ctx.restore();
   // tray
   for (let i = 0; i < 3; i++) {
-    const p = G.tray[i]; if (!p || (drag && drag.i === i)) continue;
+    const p = G.tray[i]; if (!p || (drag && drag.i === i && !drag.maybeTap)) continue;
     const s = ts, cx = W * (i + .5) / 3, cy = trayY + trayH / 2;
-    const ok = canFitAny(p);
-    drawPiece(p, cx - p.w * s / 2, cy - p.h * s / 2, s, ok ? 1 : .3);
-    if (G.rotFree === i || powerMode === 'rotate') {
-      ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 5]);
-      rr(cx - W / 6 + 8, trayY + 4, W / 3 - 16, trayH - 8, 14); ctx.stroke(); ctx.setLineDash([]);
-    }
+    const ok = canFitAny(p) ? 1 : fitsTurned(p) ? .65 : .3;
+    const sp = spins[i], k = sp ? Math.min(1, (performance.now() - sp) / 160) : 1;
+    ctx.save(); ctx.translate(cx, cy);
+    if (k < 1) { ctx.rotate(-(1 - k) * (1 - k) * Math.PI / 2); const z = 1 + .12 * Math.sin(k * Math.PI); ctx.scale(z, z); }
+    drawPiece(p, -p.w * s / 2, -p.h * s / 2, s, ok);
+    ctx.restore();
   }
-  if (drag) { const p = G.tray[drag.i]; drawPiece(p, snap.px, snap.py, cell * .96); }
+  if (drag && !drag.maybeTap) { const p = G.tray[drag.i]; drawPiece(p, snap.px, snap.py, cell * .96); }
   // particles
   for (const q of fx.parts) { ctx.globalAlpha = Math.max(0, 1 - q.t / q.life); ctx.fillStyle = q.col; ctx.fillRect(q.x - q.s / 2, q.y - q.s / 2, q.s, q.s); }
   ctx.globalAlpha = 1;
@@ -426,11 +426,11 @@ function afterMove() {
   checkStuck(); save();
 }
 function checkStuck() {
-  const any = G.tray.some(p => p && canFitAny(p));
+  const any = G.tray.some(p => p && (canFitAny(p) || fitsTurned(p)));
   G.stuck = !any;
   if (!G.stuck) { $('stuck').classList.remove('show'); return; }
   if (G.mode === 'battle') return battleOut();
-  const canHelp = ['bomb', 'shuffle', 'undo', 'rotate'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
+  const canHelp = ['bomb', 'shuffle', 'undo'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
   if (canHelp) setTimeout(() => { if (G && G.stuck && !G.over) $('stuck').classList.add('show'); }, 450);
   else setTimeout(() => finish(false), 800);
 }
@@ -445,7 +445,6 @@ function usePower(k) {
     if (S.coins < PRICE[k]) { SND.bad(); return tip(`Need 🪙${PRICE[k]} to buy`); }
     S.coins -= PRICE[k]; S.inv[k]++; persist(); SND.coin(); tip(`Bought ${k} for 🪙${PRICE[k]}`);
   }
-  if (k === 'rotate') { powerMode = 'rotate'; tip('Tap a block to turn it'); }
   if (k === 'bomb') { powerMode = 'bomb'; tip('Tap the board to blast 3x3'); }
   if (k === 'shuffle') {
     S.inv.shuffle--; G.undo = null;
@@ -459,12 +458,17 @@ function usePower(k) {
   }
   persist(); refresh();
 }
+// Tap a block in the tray to turn it a quarter turn clockwise, as many times as you like.
+const spins = [0, 0, 0];
 function rotatePiece(i) {
   const p = G.tray[i]; if (!p) return;
-  if (G.rotFree !== i) { S.inv.rotate--; persist(); G.rotFree = i; }
   G.tray[i] = mkPiece(rot(p.cells), p.color);
-  powerMode = null; tip('Tap it again to keep turning'); SND.pick(); refresh(); checkStuck(); save();
+  spins[i] = performance.now();
+  tone(660, .05, 'triangle', .07); tone(880, .06, 'triangle', .05, .04); buzz(6);
+  if (!S.turned) { S.turned = 1; persist(); }
+  refresh(); checkStuck(); save();
 }
+const fitsTurned = p => { let c = p.cells; for (let k = 0; k < 3; k++) { c = rot(c); if (canFitAny(mkPiece(c, p.color))) return true; } return false; };
 function bombAt(r, c) {
   S.inv.bomb--; persist(); powerMode = null; tip('');
   G.undo = null;
@@ -495,20 +499,18 @@ cv.addEventListener('pointerdown', e => {
   }
   const i = trayIndexAt(x, y);
   if (i < 0 || !G.tray[i]) { if (powerMode) { powerMode = null; tip(''); refresh(); } return; }
-  if (powerMode === 'rotate' || G.rotFree === i) { drag = { i, x, y, sx: x, sy: y, touch: e.pointerType !== 'mouse', id: e.pointerId, maybeTap: true }; }
-  else drag = { i, x, y, sx: x, sy: y, touch: e.pointerType !== 'mouse', id: e.pointerId };
+  drag = { i, x, y, sx: x, sy: y, touch: e.pointerType !== 'mouse', id: e.pointerId, maybeTap: true, at: performance.now() };
   cv.setPointerCapture(e.pointerId);
-  if (!drag.maybeTap) SND.pick();
 });
 cv.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
   drag.x = e.clientX; drag.y = e.clientY;
-  if (drag.maybeTap && Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 12) { drag.maybeTap = false; if (powerMode === 'rotate') { powerMode = null; tip(''); } }
+  if (drag.maybeTap && Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 10) { drag.maybeTap = false; SND.pick(); }
 });
 const endDrag = e => {
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag; drag = null;
-  if (d.maybeTap) return rotatePiece(d.i);
+  if (d.maybeTap) { if (performance.now() - d.at < 500) rotatePiece(d.i); return; }
   const s = snapOf(d);
   if (s.ok) place(d.i, s.r, s.c);
   else if (d.y < trayY - cell) SND.bad();
@@ -781,6 +783,7 @@ function startPlay() {
   document.body.classList.add('playing');
   document.body.classList.toggle('battle', G.mode === 'battle');
   layout(); refresh(); checkStuck(); save();
+  if (!S.turned) setTimeout(() => tip('Tip: tap a block to turn it ↻'), 900);
 }
 function finish(win) {
   if (!G || G.over) return;
