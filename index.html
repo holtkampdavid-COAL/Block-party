@@ -128,6 +128,7 @@ body.battle #powers,body.puzzle #powers{visibility:hidden}
 .deck .why{margin:0 0 4px;font-size:14px;line-height:1.35;opacity:.85}
 .deck .msg{min-height:20px;margin:10px 0 2px;font-weight:900;font-size:14px;color:#d61f3a}
 .deck .msg.ok{color:#12a35a}
+.deck .pinhint{font-size:13px;line-height:1.3;margin:-2px 0 6px;font-weight:800;color:#3a4a8a}.deck .pinhint:empty{display:none}.deck .pinhint.new{color:#12a35a}
 .go.sm{width:100%;font-size:28px;margin-top:8px;padding:8px}
 .tabs{display:flex;gap:6px;margin-bottom:12px}
 .tabs button{font:inherit;font-weight:900;font-size:15px;padding:7px 14px;border-radius:14px;background:rgba(255,255,255,.85);color:#1d2450;border:3px solid #1d2450;box-shadow:0 3px 0 #1d2450}
@@ -229,10 +230,11 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 <div class="screen" id="who">
   <h2>Who's playing?</h2>
   <form class="deck" id="whoForm" autocomplete="off">
-    <p class="why">Use the <b>same name and PIN as Gobble Town</b>. Then you're the same player in every game, and your scores go on the leaderboard.</p>
+    <p class="why"><b>New here?</b> Pick a name and <b>make up</b> a 4-number PIN. Remember it: it's your passcode.<br><b>Played Gobble Town?</b> Use the same name and PIN.</p>
     <label for="whoName">Your name</label>
     <input id="whoName" maxlength="12" autocapitalize="words" spellcheck="false" enterkeyhint="next" placeholder="Name">
-    <label for="whoPin">4-number PIN</label>
+    <label for="whoPin" id="whoPinL">PIN (make one up if you're new)</label>
+    <div class="pinhint" id="whoHint"></div>
     <input id="whoPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" enterkeyhint="go" placeholder="••••">
     <div class="msg" id="whoMsg"></div>
     <button class="go sm" type="submit" id="whoGo">LET'S GO!</button>
@@ -329,7 +331,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 </div>
 
 <script src="shared/core.js?v=4"></script>
-<script src="game.js?v=13"></script>
+<script src="game.js?v=14"></script>
 <script src="chicago.js?v=2"></script>
 </body>
 </html>
