@@ -1,4 +1,4 @@
-# Block Party
+# Chicago Block Party
 
 A phone-first block puzzle game. Drag blocks onto an 8x8 board, fill rows and columns to clear them.
 
