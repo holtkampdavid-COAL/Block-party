@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1b1f4b">
-<title>Block Party</title>
+<title>Chicago Block Party</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -24,6 +24,8 @@ body.t-jungle{--bg:linear-gradient(170deg,#4cc36a,#0f5a3c 75%)}
 body.t-sunset{--bg:linear-gradient(170deg,#ffb347,#d6336c 75%)}
 body.t-space{--bg:radial-gradient(circle at 30% 20%,#3b1d6e,#05050f 70%)}
 body.t-gold{--bg:linear-gradient(170deg,#ffe27a,#a86b00 75%)}
+body.t-flag{--bg:linear-gradient(180deg,#b3ddf2 0 18%,#f4f8fb 18% 30%,#b3ddf2 30% 40%,#f4f8fb 40% 60%,#b3ddf2 60% 70%,#f4f8fb 70% 82%,#b3ddf2 82%)}
+body.t-lake{--bg:linear-gradient(175deg,#7fd4f5 0%,#2a7bd6 55%,#e8d6a8 56%,#d9c28a 100%)}
 canvas{position:fixed;inset:0;display:block}
 button{font:inherit;color:inherit;border:0;cursor:pointer}
 #hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 0;display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none}
@@ -37,9 +39,9 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #goalbar .pill{background:rgba(0,0,0,.22);color:#fff;border:0;box-shadow:none;min-height:0;border-radius:20px;padding:6px 14px;display:flex;align-items:center;gap:6px;font-size:16px}
 #goalbar .pill:empty{display:none}
 .dots{display:inline-flex;gap:3px}.dots i{width:7px;height:7px;border-radius:50%;background:#ffd23f}.dots i.off{background:rgba(255,255,255,.25)}
-#powers{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;justify-content:center;gap:6px}
+#powers{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;justify-content:center;gap:4px}
 #powers button{position:relative;flex:1 1 0;max-width:64px;min-width:0;height:58px;border-radius:16px;background:rgba(255,255,255,.16);font-size:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;box-shadow:0 4px 0 rgba(0,0,0,.2)}
-#powers button small{font-size:9px;font-weight:800;opacity:.9;margin-top:3px;letter-spacing:.3px}
+#powers button small{font-size:8px;white-space:nowrap;font-weight:800;opacity:.9;margin-top:3px;letter-spacing:.3px}
 #powers button b{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:#ff4d5e;font-size:13px;display:grid;place-items:center;padding:0 5px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
 #powers button b.buy{background:#ffb020;color:#3a2400}
 #powers button.on{background:#ffd23f;color:#3a2400;transform:translateY(-4px)}
@@ -63,6 +65,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .logo{margin:0;line-height:.86;font-family:"Lilita One","Arial Rounded MT Bold",sans-serif;font-weight:400;letter-spacing:1px;transform:rotate(-3deg);display:flex;flex-direction:column;align-items:center;position:relative;z-index:2}
 .logo .l1,.logo .l2 span{-webkit-text-stroke:.16em #1d2450;paint-order:stroke fill;text-shadow:0 .1em 0 #1d2450,0 12px 18px rgba(8,12,40,.45)}
 .logo .l1{font-size:min(76px,20vw);color:#ffd23f}
+.logo .l0{font-size:min(30px,8vw);color:#8fd3fe;letter-spacing:3px;margin-bottom:4px;-webkit-text-stroke:.16em #1d2450;paint-order:stroke fill;text-shadow:0 .1em 0 #1d2450}.logo .l0 i{font-style:normal;color:#ff3b4e}
 .logo .l2{font-size:min(66px,17vw);margin-top:2px}
 .logo .l2 span{display:inline-block;animation:hop 2.6s ease-in-out infinite}
 @keyframes hop{0%,70%,100%{transform:translateY(0)}78%{transform:translateY(-9px)}86%{transform:translateY(0)}}
@@ -82,8 +85,9 @@ body.battle #powers,body.puzzle #powers{visibility:hidden}
 .duo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;width:min(100%,340px);margin-top:14px}.duo .friends{margin:0;min-width:0;padding:8px 4px 9px;flex-direction:column;gap:2px;text-align:center;font-size:17px;border-radius:18px}.duo .friends .ic{font-size:26px}.duo .friends .tx{width:100%}.duo small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .friends.blitz{background:linear-gradient(180deg,#9ee8ff 0%,#4cc9f0 100%)}
 .friends.chal{background:linear-gradient(180deg,#ffe680 0%,#ffd23f 100%)}
-.xrow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:18px auto 2px;max-width:380px}
+.xrow{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;margin:18px auto 2px;max-width:380px}
 .pill{display:inline-flex;align-items:center;gap:5px;background:#fff;border:3px solid #1d2450;border-radius:14px;padding:5px 12px;font-weight:900;font-size:16px;color:#1d2450;box-shadow:0 3px 0 #1d2450;min-height:42px}
+.xrow .pill{padding:5px 10px}
 .pill:active{transform:translateY(3px);box-shadow:none}
 .how{color:#fff;font-weight:800;font-size:13px;margin-top:14px;opacity:.95;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .pill.lead{background:#ffd23f}
@@ -99,6 +103,23 @@ body.battle #powers,body.puzzle #powers{visibility:hidden}
 .items .it{display:flex;flex-direction:column;align-items:center;gap:2px;background:#fff;color:#1d2450;border:3px solid #1d2450;border-radius:14px;padding:5px 4px 6px;box-shadow:0 3px 0 #1d2450;font-weight:900}
 .items .it canvas{position:static;width:100%;aspect-ratio:120/84;border-radius:9px;background:#1d2450}.items .it b{font-size:14px}.items .it span{font-size:12px;opacity:.8}
 .items .it.on{background:#ffd23f}.items .it:active{transform:translateY(3px);box-shadow:none}
+#crowd{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 76px);display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:0 2px;pointer-events:none;opacity:0;font-size:24px;white-space:nowrap}
+#crowd b{flex-basis:100%;text-align:center;font-family:"Lilita One",sans-serif;font-weight:400;font-size:19px;color:#ffd23f;-webkit-text-stroke:.14em #1d2450;paint-order:stroke fill;order:-1;margin-bottom:2px}
+#crowd.cheering{animation:crowdIn 1.6s ease-out forwards}#crowd.cheering span{display:inline-block;animation:jump .45s ease-in-out 3}
+@keyframes crowdIn{0%{opacity:0;transform:translateY(30px)}12%,75%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(20px)}}
+@keyframes jump{50%{transform:translateY(-14px) rotate(-6deg)}}
+#intro{position:fixed;inset:0;z-index:50;display:none;background:#1d2450}#intro.show{display:block}#intro.out{animation:introOut .45s forwards}
+@keyframes introOut{to{opacity:0}}
+#introCv{position:absolute;inset:0;width:100%;height:100%}
+#intro .skip{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 12px);background:rgba(255,255,255,.85);color:#1d2450;font-weight:900;border-radius:14px;padding:7px 14px;border:3px solid #1d2450}
+#intro .permit{position:absolute;left:50%;top:50%;width:min(320px,84vw);transform:translate(-50%,-160%) rotate(-4deg);opacity:0;transition:transform .5s cubic-bezier(.2,1.4,.4,1),opacity .3s;background:#fffbea;color:#1d2450;border:4px solid #1d2450;border-radius:16px;padding:16px 18px 20px;box-shadow:0 10px 0 #1d2450;text-align:center}
+#intro.perm .permit{transform:translate(-50%,-50%) rotate(-4deg);opacity:1}
+#intro .ph{font-weight:900;font-size:12px;letter-spacing:3px;color:#3a86ff}#intro .ph:before,#intro .ph:after{content:' ✶ ';color:#ff3b4e}
+#intro .pt{font-family:"Lilita One",sans-serif;font-size:30px;margin:4px 0 8px}
+#intro .pr{display:flex;justify-content:space-between;font-weight:900;font-size:14px;border-top:2px dashed #c9c2a8;border-bottom:2px dashed #c9c2a8;padding:6px 2px}
+#intro .pa{font-weight:900;font-size:20px;margin-top:10px}#intro .pl{font-size:13px;opacity:.75;margin-top:2px}
+#intro .ps{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%) rotate(-14deg) scale(2.6);opacity:0;font-family:"Lilita One",sans-serif;font-size:40px;color:#e0262f;border:5px solid #e0262f;border-radius:10px;padding:2px 14px;letter-spacing:2px;background:rgba(255,251,234,.6)}
+#intro.stamp .ps{animation:stamp .25s ease-in forwards}@keyframes stamp{to{opacity:.92;transform:translate(-50%,-50%) rotate(-14deg) scale(1)}}
 #mName{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .deck{width:min(340px,92vw);background:rgba(255,251,240,.96);color:#1d2450;border:4px solid #1d2450;border-radius:26px;padding:16px;box-shadow:0 8px 0 #1d2450,0 18px 40px rgba(8,12,40,.4);text-align:left}
 .deck label{display:block;font-weight:900;font-size:15px;margin:10px 0 4px}
@@ -133,6 +154,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 #levels .lv small{font-size:10px;letter-spacing:-1px;color:#ff9f1c}
 #levels .lv.lock{background:rgba(255,255,255,.2);color:rgba(255,255,255,.6)}
 #levels .lv.next{background:#ffd23f}
+#levels .hood{grid-column:1/-1;font-family:"Lilita One",sans-serif;font-size:20px;letter-spacing:.5px;margin:6px 2px 0;-webkit-text-stroke:.12em #1d2450;paint-order:stroke fill}
 #levels h2,#pause h2{margin:0 0 14px;font-size:32px}
 .stars{font-size:40px;letter-spacing:4px;margin:4px 0}
 </style>
@@ -148,14 +170,22 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 <div id="goalbar"><div class="pill" id="goal"></div><div class="pill" id="combo"></div></div>
 
 <div id="powers">
-  <button data-p="bomb"><span>💣</span><small>BOMB</small><b></b></button>
-  <button data-p="shuffle"><span>🔀</span><small>NEW</small><b></b></button>
-  <button data-p="hammer"><span>🔨</span><small>HAMMER</small><b></b></button>
-  <button data-p="line"><span>➕</span><small>LINES</small><b></b></button>
-  <button data-p="color"><span>🌈</span><small>COLOR</small><b></b></button>
+  <button data-p="bomb"><span>🚒</span><small>HYDRANT</small><b></b></button>
+  <button data-p="line"><span>🏰</span><small>BOUNCE</small><b></b></button>
+  <button data-p="color"><span>🔥</span><small>GRILL</small><b></b></button>
+  <button data-p="hammer"><span>🎯</span><small>CORNHOLE</small><b></b></button>
+  <button data-p="egg"><span>🥚</span><small>EGG</small><b></b></button>
+  <button data-p="shuffle"><span>🍦</span><small>ICE CREAM</small><b></b></button>
   <button data-p="undo"><span>↩️</span><small>UNDO</small><b></b></button>
 </div>
 <div id="tip"></div>
+<div id="crowd"></div>
+<div id="intro"><canvas id="introCv"></canvas>
+  <div class="permit"><div class="ph">CITY OF CHICAGO</div><div class="pt">Block Party Permit</div>
+    <div class="pr"><span id="permWard">Ward 1</span><span id="permDate"></span></div>
+    <div class="pa" id="permAld">Ald.</div><div class="pl">Street closed to cars, open to fun.</div>
+    <div class="ps">APPROVED</div></div>
+  <button class="skip">Skip ▸</button></div>
 
 <div id="stuck"><h3>No room!</h3><p>Use a power-up to keep going.</p><button class="btn ghost" id="giveUp">End game</button></div>
 
@@ -174,14 +204,14 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
     <ellipse cx="100" cy="148" rx="14" ry="7" fill="#ff7a9a"/>
     <circle cx="48" cy="120" r="9" fill="#ff8a5c" opacity=".6"/><circle cx="152" cy="120" r="9" fill="#ff8a5c" opacity=".6"/>
   </svg></div>
-  <h1 class="logo" aria-label="Block Party"><span class="l1">BLOCK</span><span class="l2" id="l2"></span></h1>
+  <h1 class="logo" aria-label="Chicago Block Party"><span class="l0"><i>✶</i> CHICAGO <i>✶</i></span><span class="l1">BLOCK</span><span class="l2" id="l2"></span></h1>
   <div class="tag">Drop blocks. Clear lines. Beat your best!</div>
   <button class="go" data-go="classic">PLAY!<small id="mClassic">Best 0</small></button>
   <button class="friends battle" data-go="battle"><span class="ic">⚔️</span><span class="tx">Multiplayer<small id="mBattle">Block Battle · up to 4 players</small></span></button>
   <div class="duo">
     <button class="friends" data-go="adventure"><span class="ic">💎</span><span class="tx">Adventure<small id="mAdv">Level 1</small></span></button>
     <button class="friends chal" data-go="daily"><span class="ic">📅</span><span class="tx">Daily<small id="mDaily">New today!</small></span></button>
-    <button class="friends blitz" data-go="blitz"><span class="ic">⏱</span><span class="tx">Blitz<small id="mBlitz">90 seconds!</small></span></button>
+    <button class="friends blitz" data-go="blitz"><span class="ic">🌆</span><span class="tx">Streetlights<small id="mBlitz">Beat them!</small></span></button>
   </div>
   <div class="xrow">
     <button class="pill" id="meBtn">👤 <span id="mName">Your name</span></button>
@@ -189,7 +219,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
   </div>
   <div class="xrow" style="margin-top:10px">
     <button class="pill chalb" id="chalBtn" data-go="chal">⭐ Challenges<b id="chalN"></b></button>
-    <button class="pill" id="coinPill" aria-label="Shop">🛍️ 🪙 <b id="mCoins">0</b></button>
+    <button class="pill" id="coinPill" aria-label="Shop">🛍️<b id="mCoins">0</b></button>
     <button class="pill" id="soundBtn" aria-label="Sound">🔊</button>
     <button class="pill" id="helpBtn" aria-label="How to play">❓</button>
   </div>
@@ -212,7 +242,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 
 <div class="screen" id="lead">
   <h2>🏆 Leaderboard</h2>
-  <div class="tabs" id="leadTabs"><button data-t="classic" class="on">Classic</button><button data-t="daily">Today</button><button data-t="blitz">⏱ Blitz</button><button data-t="stars">⭐ Stars</button></div>
+  <div class="tabs" id="leadTabs"><button data-t="classic" class="on">Classic</button><button data-t="daily">Today</button><button data-t="blitz">🌆 Lights</button><button data-t="stars">⭐ Stars</button></div>
   <div class="deck board" id="leadList"></div>
   <div class="how" id="leadYou"></div>
   <button class="btn ghost" data-go="home">Back</button>
@@ -277,14 +307,14 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
     • Fill a whole row or column to clear it.<br>
     • Clear lines in a row for a <b>combo</b>. The dots show how many moves you have left to keep it going.<br>
     • Clear many lines at once for big points. A line all in one color is worth extra 🌈.<br>
-    • Drop a block on HOLD to save it for later.<br>
-    • Classic gets harder as your score climbs. Blitz: score as much as you can in 90 seconds, and clearing lines adds time.<br>
+    • 🪑 Lawn chair dibs: drop a block on DIBS to save it for later.<br>
+    • Classic gets harder as your score climbs. 🌆 Beat the Streetlights: score all you can before the streetlights come on (90 seconds). Clearing lines buys more time.<br>
     • When no block fits, the game is over.<br>
     • Tap a block to turn it, then drag it in.<br>
-    • Watch out as you level up: 🧊 ice needs 2 clears, 🔒 locked blocks only go with a full line, 💣 bombs count down and drop junk at 0 unless you clear them.<br>
-    • Power-ups: 💣 blast a 3x3 area, 🔀 get new blocks, 🔨 smash one block, ➕ clear a row and column, 🌈 clear every block of one color, ↩️ undo. Earn 🪙 coins to buy more.<br>
+    • Watch out as you level up: 🕳️ potholes need 2 clears, 🚗 parked cars only go with a full line (or the tow truck), 🌧️ rain clouds count down and leave puddles unless you clear them.<br>
+    • Power-ups: 🚒 fire hydrant blasts 3x3, 🏰 bounce house clears a row and column, 🔥 grill flare-up clears one color, 🎯 cornhole knocks out a block (hit the lit target for a bonus), 🥚 egg toss clears up a column, 🍦 ice cream truck brings new blocks, ↩️ undo. Earn 🪙 coins to buy more.<br>
     • ⭐ Three new challenges every day, and a gift each day you come back.<br>
-    • Adventure: clear the lines with 💎 gems to collect them all. 🧩 Puzzles: use exactly the blocks you get.
+    • Adventure: party across 8 Chicago neighborhoods and clear the lines with 💎 gems to collect them all. 🧩 Puzzles: use exactly the blocks you get.
   </div>
   <div class="row" style="margin-top:4px"><button class="btn ghost" id="themeBtn" style="min-width:0;white-space:nowrap;padding:12px 16px">🛍️ Shop</button><button class="btn y" data-go="home" style="min-width:0;white-space:nowrap;padding:12px 26px">Got it</button></div>
 </div>
@@ -299,6 +329,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 </div>
 
 <script src="shared/core.js?v=4"></script>
-<script src="game.js?v=11"></script>
+<script src="game.js?v=13"></script>
+<script src="chicago.js?v=2"></script>
 </body>
 </html>

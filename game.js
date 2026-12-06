@@ -1,5 +1,5 @@
 'use strict';
-/* Block Party: a phone-first block puzzle. No build step. */
+/* Chicago Block Party: a phone-first block puzzle. No build step. */
 const N = 8;
 const $ = id => document.getElementById(id);
 const cv = $('cv'); let ctx = cv.getContext('2d');
@@ -20,7 +20,21 @@ const THEMES = {
   sunset: { board: 'rgba(80,20,40,.45)', cell: 'rgba(255,255,255,.12)' },
   space: { board: 'rgba(0,0,0,.6)', cell: 'rgba(160,140,255,.1)' },
   gold: { board: 'rgba(60,40,0,.5)', cell: 'rgba(255,230,150,.14)' },
+  flag: { board: 'rgba(20,50,110,.5)', cell: 'rgba(255,255,255,.16)' },
+  lake: { board: 'rgba(10,50,90,.45)', cell: 'rgba(255,255,255,.14)' },
 };
+// Adventure travels the city: every few levels is a new Chicago neighborhood with its own board color.
+const HOODS = [
+  { name: 'Pilsen', from: 1, board: 'rgba(120,20,60,.5)', icon: '🎨' },
+  { name: 'Wrigleyville', from: 8, board: 'rgba(10,40,110,.55)', icon: '⚾' },
+  { name: 'Bronzeville', from: 15, board: 'rgba(90,50,20,.5)', icon: '🎷' },
+  { name: 'Logan Square', from: 22, board: 'rgba(20,80,70,.5)', icon: '🌳' },
+  { name: 'Roscoe Village', from: 29, board: 'rgba(80,30,110,.5)', icon: '🏡' },
+  { name: 'Jefferson Park', from: 37, board: 'rgba(30,70,30,.5)', icon: '🚉' },
+  { name: 'Norwood Park', from: 45, board: 'rgba(100,60,10,.5)', icon: '🌲' },
+  { name: 'Edison Park', from: 53, board: 'rgba(20,30,80,.6)', icon: '🍻' },
+];
+const hoodOf = n => { let h = HOODS[0]; for (const x of HOODS) if (n >= x.from) h = x; return h; };
 // The shop: block styles and board colors, bought with the coins shared with Gobble Town.
 const SHOP = [
   { id: 'classic', kind: 'skin', name: 'Classic', price: 0 },
@@ -35,6 +49,9 @@ const SHOP = [
   { id: 'sunset', kind: 'theme', name: 'Sunset', price: 120, bg: ['#ffb347', '#d6336c'] },
   { id: 'space', kind: 'theme', name: 'Space', price: 250, bg: ['#3b1d6e', '#05050f'] },
   { id: 'gold', kind: 'theme', name: 'Gold', price: 600, bg: ['#ffe27a', '#a86b00'] },
+  { id: 'star', kind: 'skin', name: 'Chi Star', price: 350 },
+  { id: 'flag', kind: 'theme', name: 'City Flag', price: 300, bg: ['#b3ddf2', '#ffffff'] },
+  { id: 'lake', kind: 'theme', name: 'Lakefront', price: 180, bg: ['#5ec8f2', '#e8d6a8'] },
 ];
 const THEME_ORDER = Object.keys(THEMES);
 
@@ -72,7 +89,7 @@ let rnd = Math.random;
 const SAVE_KEY = 'blockparty';
 const LS = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }, del(k) { try { localStorage.removeItem(k); } catch (e) { } } };
 const DEFAULTS = {
-  best: 0, coins: 60, inv: { rotate: 2, bomb: 2, shuffle: 2, undo: 2, line: 1, color: 1, hammer: 2 }, sound: true, theme: 'night',
+  best: 0, coins: 60, inv: { rotate: 2, bomb: 2, shuffle: 2, undo: 2, line: 1, color: 1, hammer: 2, egg: 1 }, sound: true, theme: 'night',
   adv: [], // stars per level (index 0 = level 1)
   daily: { date: '', best: 0, streak: 0, last: '' }, games: 0, name: '', t: 0, blitzBest: 0, skin: 'classic', owned: [], cb: null,
 };
@@ -80,8 +97,8 @@ const S = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), JSON.parse(LS.get(
 for (const k in DEFAULTS.inv) if (S.inv[k] == null) S.inv[k] = DEFAULTS.inv[k];
 let syncT = 0;
 function persist(touch = true) { if (touch) S.t = Date.now(); LS.set(SAVE_KEY, JSON.stringify(S)); if (touch && Cloud.on) { clearTimeout(syncT); syncT = setTimeout(() => Cloud.sync(), 3000); } }
-const PRICE = { rotate: 25, bomb: 40, shuffle: 30, undo: 20, line: 45, color: 60, hammer: 15 };
-const AIM = { bomb: 'Tap the board to blast 3x3', line: 'Tap a square: its row and column go', color: 'Tap a block: every block of that color goes', hammer: 'Tap one block to smash it' };
+const PRICE = { rotate: 25, bomb: 40, shuffle: 30, undo: 20, line: 45, color: 60, hammer: 15, egg: 35 };
+const AIM = { bomb: '🚒 Tap where to open the fire hydrant', line: '🏰 Tap a square: the bounce house clears its row and column', color: '🔥 Tap a block: the grill flares up every block that color', hammer: '🎯 Toss the beanbag! Hit the lit target for a bonus', egg: '🥚 Tap a column to toss the egg up it' };
 const LINE = [0, 10, 30, 60, 100, 150, 210, 280, 360, 450, 550, 660, 780, 910, 1050, 1200, 1360];
 const LEVELS = 60, DAILY_SETS = 15, BLITZ_SECS = 90, BLITZ_MAX = 120;
 
@@ -130,16 +147,17 @@ function buildLevel(n) {
   rnd = Math.random;
 }
 // ---------- hazards ----------
-// 🧊 ice: a line clear (or power-up) only cracks it the first time. 🔒 lock: only a full line can clear it, never a power-up.
+// 🕳️ pothole (ice): the first clear only pulls the block out of the pothole. 🚗 parked car (lock): power-ups can't move it, only a
+// full line or the tow truck (after a few moves). 🌧️ rain cloud (tick): counts down every move; at 0 it rains puddles of junk around it.
 // 💣 countdown: goes down by one every move; at 0 it blows up and fills the squares around it with gray junk.
-const HAZ_TIP = { ice: '🧊 Ice blocks need 2 clears', lock: '🔒 Locked blocks only go with a full line', tick: '💣 Clear the bomb before it hits 0!' };
+const HAZ_TIP = { ice: '🕳️ Pothole! That block needs 2 clears', lock: '🚗 A parked car! Clear its line, or wait for the tow truck', tick: '🌧️ Clear the rain cloud before it rains!' };
 function addHazard(kind, n, ticks = 9) {
   const spots = [];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const b = G.board[y][x]; if (b && b.k !== 8 && !b.ice && !b.lock && !b.tick) spots.push(b); }
   let added = 0;
   for (let i = 0; i < n && spots.length; i++) {
     const b = spots.splice(rnd() * spots.length | 0, 1)[0];
-    if (kind === 'ice') b.ice = 1; if (kind === 'lock') b.lock = 1; if (kind === 'tick') b.tick = ticks;
+    if (kind === 'ice') b.ice = 1; if (kind === 'lock') b.lock = 8; if (kind === 'tick') b.tick = ticks;
     added++;
   }
   if (added && !(S.seen || {})[kind]) { S.seen = Object.assign({}, S.seen, { [kind]: 1 }); persist(false); setTimeout(() => tip(HAZ_TIP[kind]), 400); }
@@ -154,27 +172,36 @@ function dealHazards() {
 }
 function tickBombs() {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const b = G.board[y][x]; if (!b || !b.tick) continue;
+    const b = G.board[y][x]; if (!b) continue;
+    const cx = bx + (x + .5) * cell, cy = by + (y + .5) * cell;
+    if (b.egg && --b.egg <= 0) { G.board[y][x] = null; burst(cx, cy, '#ffe680', 8); continue; }      // egg splats dry up
+    if (b.lock && --b.lock <= 0) { G.board[y][x] = null; burst(cx, cy, PAL[b.k].c, 10); floatText('🚚 Towed!', cx, cy, '#ffd23f', 26, 1); if (window.SND && SND.tow) SND.tow(); continue; }
+    if (!b.tick) continue;
     if (--b.tick > 0) { if (b.tick <= 3) tone(300 + b.tick * 80, .08, 'square', .06); continue; }
     delete b.tick; b.k = 8;
     for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 1; xx++) if (yy >= 0 && xx >= 0 && yy < N && xx < N && !G.board[yy][xx]) { G.board[yy][xx] = { k: 8 }; fx.pops.push({ r: yy, c: xx, t: 0 }); }
-    const cx = bx + (x + .5) * cell, cy = by + (y + .5) * cell;
-    burst(cx, cy, '#ff6b3d', 26, 1.4); fx.shake = 20; SND.bomb(); buzz([60, 30, 60]);
-    floatText('💥 BOOM!', cx, cy, '#ff6b3d', 38, 1.2);
+    burst(cx, cy, '#6fb1e3', 26, 1.4); fx.shake = 16; (SND.rain || SND.bomb)(); buzz([60, 30, 60]);
+    floatText('☔ RAIN!', cx, cy, '#8fd3fe', 38, 1.2);
   }
 }
 function hazard(x, y, s, b) {
-  if (b.ice) {
-    ctx.fillStyle = 'rgba(150,215,255,.62)'; rr(x + s * .06, y + s * .06, s * .88, s * .88, s * .18); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = Math.max(1.5, s * .05); ctx.beginPath();
-    ctx.moveTo(x + s * .22, y + s * .62); ctx.lineTo(x + s * .5, y + s * .34); ctx.moveTo(x + s * .44, y + s * .74); ctx.lineTo(x + s * .74, y + s * .44); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (b.ice) { // a pothole: dark broken asphalt around the block
+    ctx.strokeStyle = '#2b2b33'; ctx.lineWidth = s * .14; rr(x + s * .07, y + s * .07, s * .86, s * .86, s * .2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(20,20,25,.85)'; ctx.lineWidth = Math.max(1.5, s * .05); ctx.beginPath();
+    ctx.moveTo(x + s * .2, y + s * .2); ctx.lineTo(x + s * .36, y + s * .4); ctx.lineTo(x + s * .3, y + s * .58); ctx.moveTo(x + s * .8, y + s * .74); ctx.lineTo(x + s * .62, y + s * .62); ctx.lineTo(x + s * .66, y + s * .44); ctx.stroke();
   }
-  if (b.lock || b.tick) { ctx.font = `${s * .5}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
-  if (b.lock) ctx.fillText('🔒', x + s / 2, y + s * .5);
-  if (b.tick) {
-    const hot = b.tick <= 3, cx = x + s / 2, cy = y + s * .47;
-    ctx.fillStyle = hot ? '#ff3b4e' : '#1d1d35'; ctx.beginPath(); ctx.arc(cx, cy, s * (hot ? .32 + .03 * Math.sin(last / 90) : .3), 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, s * .05); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.font = `900 ${s * .38}px Nunito, system-ui`; ctx.fillText(b.tick, cx, cy + s * .02);
+  if (b.lock) { // a parked car; the number is how many moves until the tow truck comes
+    ctx.font = `${s * .56}px system-ui`; ctx.fillText('🚗', x + s / 2, y + s * .48);
+    if (b.lock <= 9) { ctx.fillStyle = '#1d2450'; ctx.beginPath(); ctx.arc(x + s * .8, y + s * .2, s * .17, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = `900 ${s * .22}px Nunito, system-ui`; ctx.fillText(b.lock, x + s * .8, y + s * .21); }
+  }
+  if (b.egg) { ctx.font = `${s * .6}px system-ui`; ctx.fillText('🍳', x + s / 2, y + s * .5); }
+  if (b.tick) { // a rain cloud counting down
+    const hot = b.tick <= 3, cx = x + s / 2, cy = y + s * .5, wob = hot ? Math.sin(last / 90) * s * .02 : 0;
+    ctx.fillStyle = hot ? '#5b6687' : '#eef3ff'; ctx.beginPath();
+    ctx.arc(cx - s * .17, cy + s * .03 + wob, s * .16, 0, Math.PI * 2); ctx.arc(cx + s * .02, cy - s * .08 + wob, s * .21, 0, Math.PI * 2); ctx.arc(cx + s * .2, cy + s * .04 + wob, s * .15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(cx - s * .3, cy + s * .03 + wob, s * .6, s * .15);
+    ctx.fillStyle = hot ? '#fff' : '#1d2450'; ctx.font = `900 ${s * .34}px Nunito, system-ui`; ctx.fillText(b.tick, cx, cy + s * .05 + wob);
   }
 }
 // ---------- puzzle levels ----------
@@ -324,6 +351,10 @@ function block(x, y, s, k, alpha = 1, gem = false, skin = S.skin) {
     ctx.fillStyle = P.d; rr(x, y, s, s, r); ctx.fill();
     ctx.fillStyle = P.c; rr(x, y, s, s * .88, r); ctx.fill();
     ctx.fillStyle = P.l; ctx.globalAlpha = alpha * .7; rr(x + s * .14, y + s * .09, s * .72, s * .17, s * .09); ctx.fill();
+    if (skin === 'star') { // the six-pointed star from the city flag
+      const cx = x + s / 2, cy = y + s * .5, R = s * .28, r2 = R * .5; ctx.globalAlpha = alpha * .95; ctx.fillStyle = k === 0 ? '#fff' : '#ff3b4e';
+      ctx.beginPath(); for (let i = 0; i < 12; i++) { const a = -Math.PI / 2 + i * Math.PI / 6, rr2 = i % 2 ? r2 : R; ctx.lineTo(cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2); } ctx.closePath(); ctx.fill();
+    }
   }
   ctx.globalAlpha = alpha;
   if (gem) {
@@ -357,7 +388,7 @@ function wouldClear(p, r, c) {
 function draw() {
   ctx.clearRect(0, 0, W, H);
   if (!G) return;
-  const th = THEMES[S.theme];
+  const th = G.mode === 'adventure' ? Object.assign({}, THEMES[S.theme], { board: hoodOf(G.level).board }) : THEMES[S.theme];
   ctx.save();
   if (fx.shake > 0) ctx.translate((Math.random() - .5) * fx.shake, (Math.random() - .5) * fx.shake);
   ctx.fillStyle = th.board; rr(bx - 7, by - 7, bs + 14, bs + 14, 16); ctx.fill();
@@ -373,8 +404,13 @@ function draw() {
       const pop = fx.pops.find(p => p.r === r && p.c === c);
       if (pop) { const k = 1 + .18 * Math.sin(Math.min(pop.t / .22, 1) * Math.PI); s = cell * k; o = (cell - s) / 2; }
       block(x + o, y + o, s, hl && hl.has(r * N + c) ? G.tray[drag.i].color : b.k, 1, b.gem);
-      if (b.ice || b.lock || b.tick) hazard(x + o, y + o, s, b);
+      if (b.ice || b.lock || b.tick || b.egg) hazard(x + o, y + o, s, b);
     }
+  }
+  if (powerMode === 'hammer' && G.target >= 0) { // the lit cornhole target
+    const tx = bx + (G.target % N + .5) * cell, ty = by + ((G.target / N | 0) + .5) * cell, pr = .5 + .5 * Math.sin(last / 110);
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 4; ctx.globalAlpha = .6 + .4 * pr;
+    ctx.beginPath(); ctx.arc(tx, ty, cell * (.42 + .08 * pr), 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(tx, ty, cell * .16, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
   }
   if (snap && snap.ok) {
     const p = G.tray[drag.i];
@@ -397,7 +433,7 @@ function draw() {
     ctx.fillStyle = hot ? 'rgba(255,210,63,.15)' : 'rgba(0,0,0,.12)';
     rr(cx - hw / 2, trayY + 6, hw, trayH - 12, 14); ctx.fill(); ctx.stroke(); ctx.restore();
     ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = '900 11px Nunito,ui-rounded,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText('HOLD', cx, trayY + 12);
+    ctx.fillText('🪑 DIBS', cx, trayY + 12);
   }
   for (let i = 0; i < SLOTS; i++) {
     const p = G.tray[i]; if (!p || (drag && drag.i === i && !drag.maybeTap)) continue;
@@ -432,7 +468,7 @@ function tick(ts2) {
   fx.texts.forEach(t => t.t += dt); fx.texts = fx.texts.filter(t => t.t < t.life);
   fx.shake = Math.max(0, fx.shake - dt * 40);
   if (G && G.mode === 'battle') battleTick();
-  if (G && G.mode === 'blitz' && !G.over && !G.stuck && !document.querySelector('.screen.show')) {
+  if (G && G.mode === 'blitz' && !G.over && !G.stuck && !document.querySelector('.screen.show') && !$('intro').classList.contains('show')) {
     const before = Math.ceil(G.timeLeft); G.timeLeft -= dt;
     if (Math.ceil(G.timeLeft) !== before) { refresh(); if (G.timeLeft <= 5 && G.timeLeft > 0) tone(880, .06, 'square', .05); }
     if (G.timeLeft <= 0) { G.timeUp = true; finish(false); }
@@ -579,6 +615,7 @@ function place(i, r, c) {
     if (G.combo >= 2) floatText('Combo ' + G.combo, W / 2, by + bs * .52, '#ff8fc4', 34, 1.1);
     fx.shake = Math.min(18, 4 + L * 3);
     SND.clear(L, G.combo); buzz(L > 1 ? [20, 30, 20] : 20);
+    if (window.cheer) cheer(G.combo, L);
     addCoins(L, false);
     if (gems) { G.gemsLeft -= gems; }
     if (G.mode === 'battle') battleAttack(L);
@@ -610,7 +647,7 @@ function clearCells(ids, ox, oy, k, byLine = false) {
     const y = id / N | 0, x = id % N, b = G.board[y][x]; if (!b) return;
     if (b.lock && !byLine) return;
     if (b.ice) { b.ice = 0; burst(bx + (x + .5) * cell, by + (y + .5) * cell, '#cdefff', 8); fx.pops.push({ r: y, c: x, t: 0 }); return; }
-    if (b.tick) { chal('saved'); G.score += 50; floatText('💣 Saved! +50', bx + (x + .5) * cell, by + (y + .5) * cell, '#3ddc84', 26, 1); addCoins(2, false); }
+    if (b.tick) { chal('saved'); G.score += 50; floatText('☀️ Cleared! +50', bx + (x + .5) * cell, by + (y + .5) * cell, '#3ddc84', 26, 1); addCoins(2, false); }
     if (b.gem) gems++;
     const d = Math.hypot(x - (ox - bx) / cell, y - (oy - by) / cell);
     fx.clears.push({ r: y, c: x, k: b.k, gem: b.gem, t: 0, delay: d * .025 });
@@ -629,7 +666,7 @@ function checkStuck() {
   if (!G.stuck) { $('stuck').classList.remove('show'); return; }
   if (G.mode === 'battle') return battleOut();
   if (G.mode === 'puzzle') return setTimeout(() => finish(false), 700);
-  const canHelp = ['bomb', 'shuffle', 'undo', 'line', 'color', 'hammer'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
+  const canHelp = ['bomb', 'shuffle', 'undo', 'line', 'color', 'hammer', 'egg'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
   if (canHelp) setTimeout(() => { if (G && G.stuck && !G.over) $('stuck').classList.add('show'); }, 450);
   else setTimeout(() => finish(false), 800);
 }
@@ -644,9 +681,9 @@ function usePower(k) {
     if (S.coins < PRICE[k]) { SND.bad(); return tip(`Need 🪙${PRICE[k]} to buy`); }
     S.coins -= PRICE[k]; S.inv[k]++; persist(); SND.coin(); tip(`Bought ${k} for 🪙${PRICE[k]}`);
   }
-  if (AIM[k]) { powerMode = k; tip(AIM[k]); $('stuck').classList.remove('show'); }
+  if (AIM[k]) { powerMode = k; tip(AIM[k]); $('stuck').classList.remove('show'); if (k === 'hammer') { const f = []; G.board.forEach((row, y) => row.forEach((b, x) => { if (b && !b.lock) f.push(y * N + x); })); G.target = f.length ? f[Math.random() * f.length | 0] : -1; } }
   if (k === 'shuffle') {
-    S.inv.shuffle--; chal('power'); G.undo = null;
+    S.inv.shuffle--; chal('power'); G.undo = null; if (SND.jingle) SND.jingle(); floatText('🍦 Ice cream truck!', W / 2, by + bs * .45, '#ff8fc4', 32, 1.2);
     const keep = G.tray.slice(0, 3).map(p => !!p), fresh = genSet(), hold = G.tray[3] || null;
     G.tray = keep.map((k, i) => k ? fresh[i] : null).concat([hold]);
     if (G.tray.slice(0, 3).every(x => !x)) G.tray = fresh.concat([hold]);
@@ -682,16 +719,27 @@ function aimAt(r, c) {
   if (k === 'bomb') for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) { if (y >= 0 && x >= 0 && y < N && x < N) ids.add(y * N + x); }
   if (k === 'line') for (let j = 0; j < N; j++) { ids.add(r * N + j); ids.add(j * N + c); }
   if (k === 'color') for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const b = G.board[y][x]; if (b && b.k === here.k) ids.add(y * N + x); }
-  if (k === 'hammer') ids.add(r * N + c);
+  let hit = false;
+  if (k === 'hammer') { ids.add(r * N + c); hit = G.target === r * N + c; if (hit) for (const [dy, dx] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const y = r + dy, x = c + dx; if (y >= 0 && x >= 0 && y < N && x < N) ids.add(y * N + x); } }
+  // egg toss: flies up the column from the bottom and takes out the first 3 blocks it hits; if it hits nothing it splats and sticks
+  if (k === 'egg') { for (let y = N - 1; y >= 0 && ids.size < 3; y--) { const b = G.board[y][c]; if (b && !b.lock) ids.add(y * N + c); } }
+  if (k === 'egg' && !ids.size) {
+    let y = N - 1; while (y >= 0 && G.board[y][c]) y--;
+    if (y < 0) { SND.bad(); return tip('That column is full of cars!'); }
+    S.inv.egg--; chal('power'); persist(); powerMode = null; G.undo = null;
+    G.board[y][c] = { k: 8, egg: 3 }; fx.pops.push({ r: y, c, t: 0 }); if (SND.splat) SND.splat(); tip('🍳 Missed! The egg sticks for 3 moves');
+    refresh(); return afterMove();
+  }
   if (![...ids].some(id => { const b = G.board[id / N | 0][id % N]; return b && !b.lock; })) { SND.bad(); return tip(here && here.lock ? HAZ_TIP.lock : 'Nothing to clear there'); }
   S.inv[k]--; chal('power'); persist(); powerMode = null; tip('');
   G.undo = null;
   const cx = bx + (c + .5) * cell, cy = by + (r + .5) * cell;
   const gems = clearCells(ids, cx, cy, 0); G.gemsLeft -= gems;
-  if (k === 'bomb') { burst(cx, cy, '#ffd23f', 30, 1.6); fx.shake = 22; SND.bomb(); buzz([40, 30, 60]); }
-  if (k === 'line') { for (let j = 0; j < N; j++) { burst(bx + (j + .5) * cell, cy, '#22c7d6', 3, 1.2); burst(cx, by + (j + .5) * cell, '#22c7d6', 3, 1.2); } fx.shake = 16; SND.clear(2, 1); buzz([30, 20, 30]); }
-  if (k === 'color') { floatText('🌈 ' + ids.size + ' gone!', W / 2, by + bs * .4, PAL[here.k].c, 38, 1.2); fx.shake = 14; SND.clear(3, 1); buzz([20, 20, 40]); }
-  if (k === 'hammer') { burst(cx, cy, '#ffffff', 16, 1.1); fx.shake = 8; tone(140, .12, 'square', .15); buzz(25); }
+  if (k === 'bomb') { for (let i = 0; i < 4; i++) burst(cx, cy, i % 2 ? '#8fd3fe' : '#3a86ff', 14, 1.8); fx.shake = 18; (SND.splash || SND.bomb)(); buzz([40, 30, 60]); floatText('🚒 Hydrant open!', cx, cy, '#8fd3fe', 30, 1.1); }
+  if (k === 'line') { for (let j = 0; j < N; j++) { burst(bx + (j + .5) * cell, cy, '#ff5fa2', 3, 1.4); burst(cx, by + (j + .5) * cell, '#ffd23f', 3, 1.4); } fx.shake = 16; (SND.boing || SND.bomb)(); buzz([30, 20, 30]); floatText('🏰 Boing!', cx, cy, '#ff8fc4', 34, 1.1); }
+  if (k === 'color') { for (const id of ids) burst(bx + (id % N + .5) * cell, by + ((id / N | 0) + .5) * cell, '#ff7a1c', 4, 1.1); floatText('🔥 Flare-up! ' + ids.size + ' gone!', W / 2, by + bs * .4, '#ff9f1c', 34, 1.2); fx.shake = 14; (SND.sizzle || SND.bomb)(); buzz([20, 20, 40]); }
+  if (k === 'hammer') { burst(cx, cy, hit ? '#ffd23f' : '#c9a36b', hit ? 26 : 12, 1.1); fx.shake = hit ? 14 : 6; (SND.thud || SND.place)(); buzz(25); if (hit) { floatText('🎯 CORNHOLE! +3🪙', cx, cy, '#ffd23f', 32, 1.3); addCoins(3, false); if (SND.cheer) SND.cheer(2); } }
+  if (k === 'egg') { for (let y = N - 1; y >= 0; y--) burst(bx + (c + .5) * cell, by + (y + .5) * cell, '#fff3c4', 2, .8); (SND.splat || SND.place)(); fx.shake = 8; buzz(20); floatText('🥚 Egg toss!', cx, by + bs * .85, '#fff3c4', 30, 1); }
   refresh(); afterMove();
 }
 let tipT = 0;
@@ -989,17 +1037,17 @@ const CHALS = [
   { id: 'same', ev: 'same', goal: 1, txt: 'Clear a line all one color 🌈', pay: { color: 1 } },
   { id: 'c1500', ev: 'classic', max: 1, goal: 1500, txt: 'Score 1,500 in one Classic game', pay: { coins: 60 } },
   { id: 'c3000', ev: 'classic', max: 1, goal: 3000, txt: 'Score 3,000 in one Classic game', pay: { coins: 100 } },
-  { id: 'blitz', ev: 'blitz', max: 1, goal: 800, txt: 'Score 800 in Blitz', pay: { line: 1 } },
+  { id: 'blitz', ev: 'blitz', max: 1, goal: 800, txt: 'Score 800 beating the Streetlights', pay: { line: 1 } },
   { id: 'adv', ev: 'adv', goal: 2, txt: 'Beat 2 Adventure levels', pay: { coins: 50 } },
   { id: 'daily', ev: 'daily', goal: 1, txt: "Play today's Daily puzzle", pay: { shuffle: 1 } },
   { id: 'powers', ev: 'power', goal: 3, txt: 'Use 3 power-ups', pay: { coins: 40 } },
-  { id: 'bombs', ev: 'saved', goal: 2, txt: 'Clear 2 countdown bombs 💣', pay: { hammer: 2 } },
+  { id: 'bombs', ev: 'saved', goal: 2, txt: 'Clear 2 rain clouds 🌧️', pay: { hammer: 2 } },
   { id: 'battle', ev: 'battle', goal: 1, txt: 'Play a Block Battle', pay: { coins: 60 } },
   { id: 'place', ev: 'place', goal: 80, txt: 'Place 80 blocks', pay: { undo: 2 } },
   { id: 'clear', ev: 'allclear', goal: 1, txt: 'Clear the whole board', pay: { coins: 120 } },
 ];
 const LOGIN_PAY = [{ coins: 20 }, { coins: 30 }, { hammer: 2 }, { coins: 50 }, { bomb: 1, line: 1 }, { coins: 80 }, { coins: 150, color: 1 }];
-const payText = pay => Object.entries(pay).map(([k, n]) => k === 'coins' ? '🪙' + n : n + ' ' + ({ bomb: '💣', shuffle: '🔀', undo: '↩️', hammer: '🔨', line: '➕', color: '🌈' })[k]).join(' + ');
+const payText = pay => Object.entries(pay).map(([k, n]) => k === 'coins' ? '🪙' + n : n + ' ' + ({ bomb: '🚒', shuffle: '🍦', undo: '↩️', hammer: '🎯', line: '🏰', color: '🔥', egg: '🥚' })[k]).join(' + ');
 function givePay(pay) { for (const [k, n] of Object.entries(pay)) { if (k === 'coins') S.coins += n; else S.inv[k] = (S.inv[k] || 0) + n; } persist(); menuText(); refresh(); }
 function dayStr(off = 0) { const d = new Date(); d.setDate(d.getDate() + off); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function todayChals() {
@@ -1057,7 +1105,7 @@ function refresh() {
   if (!G) return;
   $('score').textContent = G.score;
   const best = G.mode === 'classic' ? S.best : G.mode === 'blitz' ? S.blitzBest || 0 : G.mode === 'daily' ? (S.daily.date === today() ? S.daily.best : 0) : 0;
-  $('best').textContent = G.mode === 'battle' ? '⚔️ Block Battle' : G.mode === 'adventure' ? `Level ${G.level}` : G.mode === 'puzzle' ? `🧩 Puzzle ${G.level}` : `👑 ${Math.max(best, G.score)}`;
+  $('best').textContent = G.mode === 'battle' ? '⚔️ Block Battle' : G.mode === 'adventure' ? `${hoodOf(G.level).icon} ${hoodOf(G.level).name} · ${G.level}` : G.mode === 'puzzle' ? `🧩 Puzzle ${G.level}` : `👑 ${Math.max(best, G.score)}`;
   const tl = Math.max(0, Math.ceil(G.timeLeft || 0));
   $('goal').innerHTML = G.mode === 'classic' ? `⚡ Level ${gameLevel()}` : G.mode === 'blitz' ? `<span style="color:${tl <= 10 ? '#ff6b7d' : '#fff'}">⏱ ${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}</span> · ⚡ ${gameLevel()}` : G.mode === 'battle' ? battleGoal() : G.mode === 'adventure' ? `💎 ${Math.max(0, G.gemsLeft)} left` : G.mode === 'puzzle' ? `💎 ${Math.max(0, G.gemsLeft)} · 🧱 ${G.tray.filter(Boolean).length + G.queue.length} blocks` : G.mode === 'daily' ? `📅 Set ${G.sets}/${DAILY_SETS}` : '';
   $('combo').innerHTML = G.combo ? `🔥 Combo ${G.combo} <span class="dots">${[0, 1, 2].map(j => `<i class="${j < 3 - G.since ? '' : 'off'}"></i>`).join('')}</span>` : '';
@@ -1079,7 +1127,8 @@ function startPlay() {
   document.body.classList.toggle('battle', G.mode === 'battle');
   document.body.classList.toggle('puzzle', G.mode === 'puzzle');
   layout(); refresh(); checkStuck(); save();
-  if (!S.turned) setTimeout(() => tip('Tip: tap a block to turn it ↻'), 900);
+  if (G.mode !== 'battle' && window.playIntro) playIntro(() => { if (!S.turned) setTimeout(() => tip('Tip: tap a block to turn it ↻'), 900); });
+  else if (!S.turned) setTimeout(() => tip('Tip: tap a block to turn it ↻'), 900);
 }
 function finish(win) {
   if (!G || G.over) return;
@@ -1095,8 +1144,8 @@ function finish(win) {
   } else if (G.mode === 'blitz') {
     const newBest = G.score > (S.blitzBest || 0); if (newBest) S.blitzBest = G.score;
     const bonus = Math.floor(G.score / 100); if (bonus) addCoins(bonus, false);
-    title = G.timeUp ? (newBest && G.score > 0 ? '⏱ Time’s up! New best!' : '⏱ Time’s up!') : 'Out of room!';
-    info = `Blitz best ${S.blitzBest} · level ${gameLevel()}<br>🪙 +${G.coinsEarned} coins`;
+    title = G.timeUp ? (newBest && G.score > 0 ? '🌃 Lights on! New best!' : '🌃 Streetlights are on!') : 'Out of room!';
+    info = `Streetlights best ${S.blitzBest} · level ${gameLevel()}<br>🪙 +${G.coinsEarned} coins`;
     if (newBest && G.score > 0) confetti();
   } else if (G.mode === 'puzzle') {
     if (win) {
@@ -1135,7 +1184,7 @@ function finish(win) {
   const sent = G.mode === 'classic' || G.mode === 'blitz' ? { mode: G.mode, score: G.score } : G.mode === 'daily' ? { mode: 'daily', score: G.score, day: today() } : win ? { mode: 'adventure', score: G.score, level: G.level } : null;
   if (sent) Cloud.score(sent).then(top => setTimeout(() => {
     const b = top && top[sent.mode === 'adventure' ? 'stars' : sent.mode];
-    if (b && b.you && $('over').classList.contains('show')) $('oInfo').innerHTML += `<br>🏆 You're <b>#${b.you.rank}</b> on the ${sent.mode === 'daily' ? 'today' : sent.mode === 'adventure' ? 'stars' : sent.mode === 'blitz' ? 'Blitz' : 'Classic'} leaderboard`;
+    if (b && b.you && $('over').classList.contains('show')) $('oInfo').innerHTML += `<br>🏆 You're <b>#${b.you.rank}</b> on the ${sent.mode === 'daily' ? 'today' : sent.mode === 'adventure' ? 'stars' : sent.mode === 'blitz' ? 'Streetlights' : 'Classic'} leaderboard`;
   }, 1000));
   if (!win) SND.over();
   $('oTitle').innerHTML = title; $('oScore').textContent = G.score; $('oInfo').innerHTML = info; $('oMain').textContent = main; $('oStars').textContent = stars;
@@ -1179,9 +1228,11 @@ document.querySelectorAll('#lvTabs button').forEach(b => b.onclick = () => { lvK
 function buildLevelGrid() {
   const puz = lvKind === 'puzzle', L = puz ? S.puz || [] : S.adv, max = puz ? PUZZLES : LEVELS;
   document.querySelectorAll('#lvTabs button').forEach(b => b.classList.toggle('on', b.dataset.k === lvKind));
-  $('lvWhy').textContent = puz ? 'Use exactly the blocks you get to clear every 💎 line. Tap blocks to turn them!' : 'Clear the lines with 💎 gems to collect them all.';
+  $('lvWhy').textContent = puz ? 'Use exactly the blocks you get to clear every 💎 line. Tap blocks to turn them!' : 'Party across 8 Chicago neighborhoods! Clear the lines with 💎 gems to collect them all.';
   const nx = nextLevel(L, max), g = $('lvGrid'); g.innerHTML = '';
   for (let n = 1; n <= max; n++) {
+    const hd = !puz && HOODS.find(h => h.from === n);
+    if (hd) { const t = document.createElement('div'); t.className = 'hood'; t.textContent = hd.icon + ' ' + hd.name; g.appendChild(t); }
     const b = document.createElement('button'); const st = L[n - 1] || 0;
     b.className = 'lv' + (n > nx ? ' lock' : n === nx ? ' next' : '');
     b.innerHTML = n > nx ? '🔒' : `${n}<small>${'★'.repeat(st)}</small>`;
@@ -1193,11 +1244,11 @@ function buildLevelGrid() {
 function menuText() {
   const cont = LS.get(SAVE_KEY + '_classic');
   $('mClassic').textContent = (cont ? 'Continue · ' : '') + 'Best ' + S.best;
-  $('mAdv').textContent = 'Lv ' + nextLevel() + ' · ' + S.adv.reduce((a, b) => a + (b || 0), 0) + '★';
+  $('mAdv').textContent = hoodOf(nextLevel()).name + ' · ' + S.adv.reduce((a, b) => a + (b || 0), 0) + '★';
   $('mDaily').textContent = S.daily.date === today() ? `Best ${S.daily.best} · 🔥${S.daily.streak}` : (S.daily.streak ? `New! 🔥${S.daily.streak}` : 'New today!');
   $('soundBtn').textContent = S.sound ? '🔊' : '🔇';
   $('mName').textContent = myName() || 'Your name';
-  $('mBlitz').textContent = S.blitzBest ? 'Best ' + S.blitzBest : '90 seconds!';
+  $('mBlitz').textContent = S.blitzBest ? 'Best ' + S.blitzBest : 'Beat them!';
   const rd = chalsReady(); $('chalBtn').classList.toggle('ready', rd > 0); $('chalN').textContent = rd || '';
   $('mCoins').textContent = S.coins;
   $('coinN').textContent = S.coins; $('mCoins').textContent = S.coins;
