@@ -11,7 +11,7 @@ function mix(a, b, t) {
   return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',') + ')';
 }
 const PAL = ['#ff4d5e', '#ff9f1c', '#ffd23f', '#3ddc84', '#22c7d6', '#3a86ff', '#8b5cf6', '#ff5fa2']
-  .map(c => ({ c, d: mix(c, '#000000', .32), l: mix(c, '#ffffff', .5) }));
+  .concat(['#8d93ad']).map(c => ({ c, d: mix(c, '#000000', .32), l: mix(c, '#ffffff', .5) }));   // index 8 = gray junk (Block Battle)
 const THEMES = {
   night: { board: 'rgba(8,10,40,.55)', cell: 'rgba(255,255,255,.07)' },
   candy: { board: 'rgba(70,20,110,.45)', cell: 'rgba(255,255,255,.13)' },
@@ -69,7 +69,7 @@ const emptyBoard = () => Array.from({ length: N }, () => Array(N).fill(null));
 function newGame(mode, level) {
   rnd = Math.random;
   G = { mode, board: emptyBoard(), tray: [], score: 0, combo: 0, since: 0, moves: 0, lines: 0, level: level || 0,
-    gemsLeft: 0, gemsTotal: 0, sets: 0, stuck: false, over: false, undo: null, rotFree: -1, coinsEarned: 0 };
+    gemsLeft: 0, gemsTotal: 0, sets: 0, stuck: false, over: false, undo: null, rotFree: -1, coinsEarned: 0, alive: true, start: 0 };
   if (mode === 'adventure') buildLevel(level);
   if (mode === 'daily') { const d = today(); rnd = mulberry(+d.replace(/-/g, '')); prefill(6, 0); }
   G.tray = genSet();
@@ -84,7 +84,7 @@ function prefill(count, gems) {
     if (G.board[r][c]) continue;
     const rowN = G.board[r].filter(Boolean).length, colN = G.board.filter(row => row[c]).length;
     if (rowN >= N - 2 || colN >= N - 2) continue;
-    G.board[r][c] = { k: rnd() * PAL.length | 0 };
+    G.board[r][c] = { k: rnd() * 8 | 0 };
     placed.push([r, c]);
   }
   for (let i = 0; i < gems && placed.length; i++) {
@@ -117,7 +117,7 @@ function randPiece(fill) {
   const ws = SHAPES.map(s => { let w = s.w; if (fill > .45 && s.size >= 5) w *= .35; if (fill > .45 && s.size <= 3) w *= 1.8; tot += w; return w; });
   let x = rnd() * tot, i = 0; while (x > ws[i]) { x -= ws[i]; i++; }
   const sh = SHAPES[i];
-  return mkPiece(sh.vars[rnd() * sh.vars.length | 0], rnd() * PAL.length | 0);
+  return mkPiece(sh.vars[rnd() * sh.vars.length | 0], rnd() * 8 | 0);
 }
 // Fairer than the classics: try hard to deal a set where every piece fits somewhere.
 function genSet() {
@@ -132,12 +132,14 @@ function genSet() {
 }
 
 // ---------- layout ----------
-let W, H, dpr, bs, cell, bx, by, trayY, trayH, ts;
+let W, H, dpr, bs, cell, bx, by, trayY, trayH, ts, miniY = 0;
 function layout() {
   dpr = Math.min(window.devicePixelRatio || 1, 3); W = innerWidth; H = innerHeight;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const top = $('goalbar').getBoundingClientRect().bottom + 8;
+  const minis = G && G.mode === 'battle' ? 64 : 0;
+  miniY = $('goalbar').getBoundingClientRect().bottom + 2;
+  const top = miniY + minis + 8;
   const bottom = $('powers').getBoundingClientRect().top - 6;
   const avail = bottom - top;
   bs = Math.min(W - 20, avail / 1.42, 560);
@@ -245,6 +247,7 @@ function draw() {
     ctx.strokeText(t.text, t.x, t.y - k * 40); ctx.fillStyle = t.col; ctx.fillText(t.text, t.x, t.y - k * 40);
   }
   ctx.globalAlpha = 1;
+  if (G.mode === 'battle') drawBattle();
 }
 function tick(ts2) {
   const dt = Math.min(.05, (ts2 - last) / 1000 || 0); last = ts2;
@@ -253,6 +256,7 @@ function tick(ts2) {
   fx.parts.forEach(q => { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 900 * dt; }); fx.parts = fx.parts.filter(q => q.t < q.life);
   fx.texts.forEach(t => t.t += dt); fx.texts = fx.texts.filter(t => t.t < t.life);
   fx.shake = Math.max(0, fx.shake - dt * 40);
+  if (G && G.mode === 'battle') battleTick();
   if (BGMODE || document.body.classList.contains('home')) { demoTick(dt); drawDemo(); } else draw();
   requestAnimationFrame(tick);
 }
@@ -268,7 +272,7 @@ const BGMODE = /[?&]bg=1/.test(location.search);
 const DN = 10;
 const dfits = (p, r, c) => p.cells.every(([dr, dc]) => r + dr < DN && c + dc < DN && !demo.b[r + dr][c + dc]);
 const demo = { b: Array.from({ length: DN }, () => Array(DN).fill(null)), drop: null, wait: .6, clears: [], parts: [], t: Math.random() * 100, wipe: 0 };
-(function seedDemo() { for (let i = 0; i < 30; i++) { const r = Math.random() * DN | 0, c = Math.random() * DN | 0; if (!demo.b[r][c] && demo.b[r].filter(Boolean).length < DN - 2) demo.b[r][c] = { k: Math.random() * PAL.length | 0 }; } })();
+(function seedDemo() { for (let i = 0; i < 30; i++) { const r = Math.random() * DN | 0, c = Math.random() * DN | 0; if (!demo.b[r][c] && demo.b[r].filter(Boolean).length < DN - 2) demo.b[r][c] = { k: Math.random() * 8 | 0 }; } })();
 function demoPick() {
   const fill = demo.b.flat().filter(Boolean).length / (DN * DN);
   let best = null;
@@ -391,6 +395,7 @@ function place(i, r, c) {
     SND.clear(L, G.combo); buzz(L > 1 ? [20, 30, 20] : 20);
     addCoins(L, false);
     if (gems) { G.gemsLeft -= gems; }
+    if (G.mode === 'battle') battleAttack(L);
     if (!filled()) { pts += 300; floatText('ALL CLEAR! +300', W / 2, by + bs * .66, '#3ddc84', 36, 1.5); addCoins(10, false); }
   } else {
     G.since++; if (G.since >= 3 && G.combo) { G.combo = 0; }
@@ -424,6 +429,7 @@ function checkStuck() {
   const any = G.tray.some(p => p && canFitAny(p));
   G.stuck = !any;
   if (!G.stuck) { $('stuck').classList.remove('show'); return; }
+  if (G.mode === 'battle') return battleOut();
   const canHelp = ['bomb', 'shuffle', 'undo', 'rotate'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
   if (canHelp) setTimeout(() => { if (G && G.stuck && !G.over) $('stuck').classList.add('show'); }, 450);
   else setTimeout(() => finish(false), 800);
@@ -479,6 +485,7 @@ function trayIndexAt(x, y) {
 }
 cv.addEventListener('pointerdown', e => {
   if (!G || G.over) return;
+  if (G.mode === 'battle' && (performance.now() < G.start || !G.alive)) return;
   if (AC && AC.state === 'suspended') AC.resume();
   const x = e.clientX, y = e.clientY;
   if (powerMode === 'bomb') {
@@ -617,16 +624,145 @@ function renderLead() {
 }
 document.querySelectorAll('#leadTabs button').forEach(b => b.onclick = () => { leadTab = b.dataset.t; renderLead(); });
 
+
+// ---------- Block Battle (multiplayer) ----------
+// Each phone plays its own board. Lines you clear drop gray junk on a rival's board 2.5 s later, unless they
+// clear lines first to block it. Last one with room wins; when the 3 minutes run out, the best score wins.
+const MP = { id: null, timer: 0, phase: null, view: null, out: 0, incoming: [], busy: false, hits: {} };
+const mpId = () => MP.id || (MP.id = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Math.random().toString(36).slice(2) + Date.now().toString(36)));
+async function mpCall(action, body) {
+  const r = await fetch('api/bb/' + action, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ id: mpId() }, body || {})) });
+  if (!r.ok) throw new Error('server'); return r.json();
+}
+function mpStop() { clearInterval(MP.timer); MP.timer = 0; MP.phase = null; MP.view = null; MP.out = 0; MP.incoming = []; }
+async function openBattle() {
+  if (!Cloud.on) { show('menu'); return tip('Multiplayer works on davidsbrainrotgames.com'); }
+  mpStop(); G = null; show('mp'); renderLobby(null);
+  try { onMp(await mpCall('join', { name: myName() })); } catch (e) { $('mpMsg').textContent = 'Couldn’t reach the game server. Try again.'; return; }
+  MP.timer = setInterval(mpPoll, 450);
+}
+$('mpCancel').onclick = () => { mpCall('leave').catch(() => { }); mpStop(); show('menu'); };
+async function mpPoll() {
+  if (MP.busy) return; MP.busy = true;
+  try {
+    const body = {}, inGame = G && G.mode === 'battle' && MP.phase === 'play';
+    if (inGame) Object.assign(body, { b: BPCore.pack(G.board), score: G.score, attack: MP.out, dead: !G.alive });
+    const v = await mpCall('poll', body);
+    if (inGame) MP.out -= body.attack;
+    onMp(v);
+  } catch (e) { }
+  MP.busy = false;
+}
+function onMp(v) {
+  if (!v || v.phase === 'gone') { const wasLobby = $('mp').classList.contains('show'); mpStop(); if (wasLobby) { show('menu'); tip('The lobby closed. Try again!'); } return; }
+  MP.view = v;
+  if (v.phase === 'lobby') return renderLobby(v);
+  if (!MP.phase) startBattle(v);
+  if (v.junk) { MP.incoming.push({ n: v.junk, at: performance.now() + 2500 }); SND.bad(); buzz(30); }
+  for (const p of v.players) { const was = MP.hits[p.name] || 0; if (p.hits > was && !p.you) p.flash = performance.now(); MP.hits[p.name] = p.hits; }
+  if (v.phase === 'over') battleOver(v); else MP.phase = 'play';
+  refresh();
+}
+function renderLobby(v) {
+  const list = v ? v.players : [], max = v ? v.max : 4, esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  $('mpList').innerHTML = Array.from({ length: max }, (_, i) => list[i]
+    ? `<div class="r${list[i].you ? ' you' : ''}"><i>${i + 1}</i><b>${esc(list[i].name)}</b><span>${list[i].you ? 'You' : 'Ready'}</span></div>`
+    : `<div class="r wait"><i>${i + 1}</i><b>Waiting…</b><span>🤖 if empty</span></div>`).join('');
+  $('mpMsg').textContent = !v ? 'Finding players…' : `Starting in ${Math.ceil(v.startIn / 1000)}… computer players fill empty spots`;
+}
+function startBattle(v) {
+  newGame('battle');
+  G.start = performance.now() + v.startIn; MP.phase = 'play'; MP.hits = {};
+  layout(); refresh();
+}
+function battleAttack(L) {
+  let atk = BPCore.attackFor(L, G.combo);
+  if (!atk) return;
+  let blocked = 0;
+  while (atk > 0 && MP.incoming.length) { const j = MP.incoming[0], k = Math.min(j.n, atk); j.n -= k; atk -= k; blocked += k; if (!j.n) MP.incoming.shift(); }
+  if (blocked) floatText('🛡️ Blocked ' + blocked, W / 2, by + bs * .25, '#22c7d6', 30, 1.1);
+  if (atk) { MP.out += atk; floatText('⚔️ ' + atk + ' junk sent!', W / 2, by + bs * .8, '#ff9f1c', 32, 1.2); }
+}
+function battleTick() {
+  if (!G.alive || G.over) return;
+  const t = performance.now();
+  while (MP.incoming.length && MP.incoming[0].at <= t) {
+    const j = MP.incoming.shift(), cells = BPCore.addJunk(G.board, j.n, Math.random);
+    for (const [r, c] of cells) { fx.pops.push({ r, c, t: 0 }); burst(bx + (c + .5) * cell, by + (r + .5) * cell, '#8d93ad', 3); }
+    fx.shake = 14; SND.bomb(); buzz([30, 20, 30]);
+    floatText('💥 ' + j.n + ' junk!', W / 2, by + bs * .45, '#ff4d5e', 38, 1.1);
+    checkStuck(); refresh();
+  }
+}
+function battleOut() {
+  if (!G.alive) return;
+  G.alive = false; SND.over(); buzz(200);
+  $('stuck').querySelector('h3').textContent = 'You’re out!';
+  $('stuck').querySelector('p').textContent = 'No room left. Watching the others…';
+  $('giveUp').style.display = 'none'; $('stuck').classList.add('show');
+  mpPoll();
+}
+function battleGoal() {
+  const v = MP.view, inc = MP.incoming.reduce((a, j) => a + j.n, 0);
+  let tl = v ? Math.ceil(v.timeLeft / 1000) : 180;
+  const clock = `⏱ ${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}`;
+  return clock + (inc ? ` <span style="color:#ff6b7d">⚠️ ${inc} junk coming!</span>` : '');
+}
+function drawBattle() {
+  const v = MP.view, t = performance.now();
+  if (v) {
+    const rivals = v.players.filter(p => !p.you), n = rivals.length, w = W / Math.max(3, n);
+    rivals.forEach((p, i) => {
+      const bsz = 46, cs = bsz / 8, x0 = w * i + 10, y0 = miniY + 6;
+      ctx.globalAlpha = p.alive ? 1 : .45;
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; rr(x0 - 3, y0 - 3, bsz + 6, bsz + 6, 7); ctx.fill();
+      if (p.flash && t - p.flash < 600) { ctx.strokeStyle = '#ff9f1c'; ctx.lineWidth = 3; rr(x0 - 4, y0 - 4, bsz + 8, bsz + 8, 8); ctx.stroke(); }
+      for (let k = 0; k < 64; k++) { const ch = p.b[k]; if (ch === '.') continue; ctx.fillStyle = PAL[ch === 'x' ? 8 : +ch].c; ctx.fillRect(x0 + (k % 8) * cs + .5, y0 + (k >> 3) * cs + .5, cs - 1, cs - 1); }
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = '#fff';
+      ctx.font = '900 13px Nunito,ui-rounded,system-ui,sans-serif';
+      ctx.fillText(p.name.length > 9 ? p.name.slice(0, 8) + '…' : p.name, x0 + bsz + 7, y0 + 4, w - bsz - 20);
+      ctx.font = '400 17px "Lilita One","Arial Rounded MT Bold",sans-serif';
+      ctx.fillText(p.alive ? String(p.score) : '❌ out', x0 + bsz + 7, y0 + 22, w - bsz - 20);
+      ctx.globalAlpha = 1;
+    });
+  }
+  if (G.start && t < G.start + 700) {
+    const left = (G.start - t) / 1000, txt = left > 0 ? String(Math.ceil(left)) : 'GO!';
+    ctx.fillStyle = 'rgba(10,12,40,.45)'; ctx.fillRect(bx, by, bs, bs);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `400 ${Math.round(bs * .32)}px "Lilita One","Arial Rounded MT Bold",sans-serif`;
+    ctx.lineWidth = 12; ctx.strokeStyle = '#1d2450'; ctx.strokeText(txt, W / 2, by + bs / 2);
+    ctx.fillStyle = left > 0 ? '#ffd23f' : '#3ddc84'; ctx.fillText(txt, W / 2, by + bs / 2);
+  }
+}
+function battleOver(v) {
+  if (MP.phase === 'over') return;
+  MP.phase = 'over'; clearInterval(MP.timer); MP.timer = 0;
+  G.over = true; G.alive = false; $('stuck').classList.remove('show');
+  const me = v.players.find(p => p.you) || {}, place = me.place || v.players.length;
+  const prize = [0, 30, 15, 8, 3][place] || 0; if (prize) addCoins(prize, false);
+  const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const rank = v.players.slice().sort((a, b) => (a.place || 9) - (b.place || 9));
+  $('oTitle').innerHTML = place === 1 ? '🏆 You win!' : `#${place} of ${v.players.length}`;
+  $('oStars').textContent = '';
+  $('oScore').textContent = G.score;
+  $('oInfo').innerHTML = rank.map(p => `${['🥇', '🥈', '🥉'][p.place - 1] || '#' + p.place} ${p.you ? '<b>' + esc(p.name) + '</b>' : esc(p.name)} · ${p.score}`).join('<br>') + `<br>🪙 +${prize} coins`;
+  $('oMain').textContent = 'Play again';
+  if (place === 1) { confetti(); SND.win(); } else SND.over();
+  setTimeout(() => show('over'), 900); refresh();
+}
+function leaveBattle() { if (MP.timer || MP.phase) { mpCall('leave').catch(() => { }); mpStop(); } $('giveUp').style.display = ''; $('stuck').querySelector('h3').textContent = 'No room!'; $('stuck').querySelector('p').textContent = 'Use a power-up to keep going.'; }
+
 // ---------- UI ----------
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); document.body.classList.toggle('home', HOME.includes(id)); }
-const HOME = ['menu', 'levels', 'help', 'who', 'lead'];
+const HOME = ['menu', 'levels', 'help', 'who', 'lead', 'mp'];
 function refresh() {
   $('coinN').textContent = S.coins;
   if (!G) return;
   $('score').textContent = G.score;
   const best = G.mode === 'classic' ? S.best : G.mode === 'daily' ? (S.daily.date === today() ? S.daily.best : 0) : 0;
-  $('best').textContent = G.mode === 'adventure' ? `Level ${G.level}` : `👑 ${Math.max(best, G.score)}`;
-  $('goal').innerHTML = G.mode === 'adventure' ? `💎 ${Math.max(0, G.gemsLeft)} left` : G.mode === 'daily' ? `📅 Set ${G.sets}/${DAILY_SETS}` : '';
+  $('best').textContent = G.mode === 'battle' ? '⚔️ Block Battle' : G.mode === 'adventure' ? `Level ${G.level}` : `👑 ${Math.max(best, G.score)}`;
+  $('goal').innerHTML = G.mode === 'battle' ? battleGoal() : G.mode === 'adventure' ? `💎 ${Math.max(0, G.gemsLeft)} left` : G.mode === 'daily' ? `📅 Set ${G.sets}/${DAILY_SETS}` : '';
   $('combo').innerHTML = G.combo ? `🔥 Combo ${G.combo} <span class="dots">${[0, 1, 2].map(j => `<i class="${j < 3 - G.since ? '' : 'off'}"></i>`).join('')}</span>` : '';
   document.querySelectorAll('#powers button').forEach(b => {
     const k = b.dataset.p, n = S.inv[k], badge = b.querySelector('b');
@@ -643,6 +779,7 @@ function startPlay() {
   powerMode = null; drag = null; fx.clears = []; fx.parts = []; fx.texts = []; fx.pops = [];
   show(null); $('stuck').classList.remove('show');
   document.body.classList.add('playing');
+  document.body.classList.toggle('battle', G.mode === 'battle');
   layout(); refresh(); checkStuck(); save();
 }
 function finish(win) {
@@ -690,21 +827,22 @@ function finish(win) {
   setTimeout(() => show('over'), win ? 900 : 300);
   refresh(); menuText();
 }
-function confetti() { for (let i = 0; i < 6; i++) setTimeout(() => burst(W * (.2 + Math.random() * .6), H * .3, PAL[i % PAL.length].c, 25, 1.4), i * 120); }
+function confetti() { for (let i = 0; i < 6; i++) setTimeout(() => burst(W * (.2 + Math.random() * .6), H * .3, PAL[i % 8].c, 25, 1.4), i * 120); }
 $('oMain').onclick = () => {
+  if (G.mode === 'battle') return go('battle');
   if (G.mode === 'adventure' && G.gemsLeft <= 0 && G.level < LEVELS) newGame('adventure', G.level + 1);
   else newGame(G.mode, G.level);
 };
 $('pauseBtn').onclick = () => { if (G && !G.over) show('pause'); };
 $('resume').onclick = () => show(null);
-$('restart').onclick = () => { if (G.mode === 'classic') LS.del(SAVE_KEY + '_classic'); newGame(G.mode, G.level); };
+$('restart').onclick = () => { if (G.mode === 'battle') return; if (G.mode === 'classic') LS.del(SAVE_KEY + '_classic'); newGame(G.mode, G.level); };
 $('giveUp').onclick = () => finish(false);
 document.querySelectorAll('#powers button').forEach(b => b.onclick = () => usePower(b.dataset.p));
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 async function go(where) {
-  if (where === 'home') { menuText(); show('menu'); return; }
+  if (where === 'home') { leaveBattle(); document.body.classList.remove('battle'); menuText(); show('menu'); return; }
   if (where === 'lead') return openLead();
-  if (['classic', 'adventure', 'daily'].includes(where)) {
+  if (['classic', 'adventure', 'daily', 'battle'].includes(where)) {
     if (Cloud.ready) await Cloud.ready;
     if (needName()) return openWho(() => go(where));
   }
@@ -715,6 +853,7 @@ async function go(where) {
   }
   if (where === 'adventure') { buildLevelGrid(); show('levels'); return; }
   if (where === 'daily') return newGame('daily');
+  if (where === 'battle') return openBattle();
 }
 function nextLevel() { let i = 0; while (S.adv[i]) i++; return Math.min(i + 1, LEVELS); }
 function buildLevelGrid() {

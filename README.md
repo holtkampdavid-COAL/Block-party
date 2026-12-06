@@ -16,3 +16,10 @@ Runs next to Gobble Town on the same Mac and Cloudflare Tunnel, at `https://bloc
 On the Mac: `bash mac/install.sh` (from a clone, or after cloning to ~/BrainrotGames/blockparty/app). It starts
 `server/serve.js` on port 8788, adds the subdomain to the tunnel, and checks GitHub every 15 minutes, so anything
 pushed to `main` goes live by itself.
+
+## Block Battle (multiplayer)
+
+Tap Multiplayer: up to 4 phones are matched (12 s lobby, 3 s once full) and computer players fill empty spots.
+Each phone plays its own board; clearing lines drops gray junk on a rival 2.5 s later unless they clear lines
+first to block it. Last board with room wins, or the best score after 3 minutes. Lobbies, matches and the
+computer players run in `server/battle.js`; the rules both sides use are in `shared/core.js`.
