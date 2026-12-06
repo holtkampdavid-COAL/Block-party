@@ -31,7 +31,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #score{font-family:"Lilita One","Arial Rounded MT Bold",sans-serif;font-weight:400;font-size:50px;letter-spacing:1px;margin-top:4px;text-shadow:0 3px 0 rgba(0,0,0,.25)}
 #coins{min-width:44px;height:44px;padding:0 10px;border-radius:14px;background:rgba(255,255,255,.14);display:flex;align-items:center;gap:4px;font-weight:800;font-size:17px}
 #goalbar{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 84px);height:34px;display:flex;justify-content:center;align-items:center;gap:10px;font-weight:800;font-size:16px;pointer-events:none}
-#goalbar .pill{background:rgba(0,0,0,.22);border-radius:20px;padding:6px 14px;display:flex;align-items:center;gap:6px}
+#goalbar .pill{background:rgba(0,0,0,.22);color:#fff;border:0;box-shadow:none;min-height:0;border-radius:20px;padding:6px 14px;display:flex;align-items:center;gap:6px;font-size:16px}
 #goalbar .pill:empty{display:none}
 .dots{display:inline-flex;gap:3px}.dots i{width:7px;height:7px;border-radius:50%;background:#ffd23f}.dots i.off{background:rgba(255,255,255,.25)}
 #powers{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;justify-content:center;gap:10px}
@@ -73,6 +73,9 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .friends+.friends{margin-top:14px}
 .friends:active{transform:translateY(4px);box-shadow:0 1px 0 #1d2450}
 .friends .ic{font-size:28px}.friends .tx{flex:1}.friends small{display:block;font-size:13px;opacity:.65;margin-top:1px}
+.friends.battle{background:linear-gradient(180deg,#ffb36b 0%,#ff7a45 100%)}
+.board .r.wait{opacity:.55}
+body.battle #powers{visibility:hidden}
 .friends.chal{background:linear-gradient(180deg,#ffe680 0%,#ffd23f 100%)}
 .xrow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:18px auto 2px;max-width:380px}
 .pill{display:inline-flex;align-items:center;gap:5px;background:#fff;border:3px solid #1d2450;border-radius:14px;padding:5px 12px;font-weight:900;font-size:16px;color:#1d2450;box-shadow:0 3px 0 #1d2450;min-height:42px}
@@ -128,7 +131,6 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 <div id="goalbar"><div class="pill" id="goal"></div><div class="pill" id="combo"></div></div>
 
 <div id="powers">
-  <button data-p="rotate"><span>🔄</span><small>TURN</small><b></b></button>
   <button data-p="bomb"><span>💣</span><small>BOMB</small><b></b></button>
   <button data-p="shuffle"><span>🔀</span><small>NEW</small><b></b></button>
   <button data-p="undo"><span>↩️</span><small>UNDO</small><b></b></button>
@@ -155,6 +157,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
   <h1 class="logo" aria-label="Block Party"><span class="l1">BLOCK</span><span class="l2" id="l2"></span></h1>
   <div class="tag">Drop blocks. Clear lines. Beat your best!</div>
   <button class="go" data-go="classic">PLAY!<small id="mClassic">Best 0</small></button>
+  <button class="friends battle" data-go="battle"><span class="ic">⚔️</span><span class="tx">Multiplayer<small id="mBattle">Block Battle · up to 4 players</small></span></button>
   <button class="friends" data-go="adventure"><span class="ic">💎</span><span class="tx">Adventure<small id="mAdv">Level 1</small></span></button>
   <button class="friends chal" data-go="daily"><span class="ic">📅</span><span class="tx">Daily Puzzle<small id="mDaily">New today!</small></span></button>
   <div class="xrow">
@@ -167,7 +170,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
     <button class="pill" id="themeBtn" aria-label="Theme">🎨</button>
     <button class="pill" id="helpBtn">❓ How to play</button>
   </div>
-  <div class="how">Drag the blocks onto the board · fill a row or column to clear it</div>
+  <div class="how">Tap a block to turn it · drag it onto the board · fill a row or column to clear it</div>
 </div>
 
 <div class="screen" id="who">
@@ -192,6 +195,16 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
   <button class="btn ghost" data-go="home">Back</button>
 </div>
 
+<div class="screen" id="mp">
+  <h2>⚔️ Block Battle</h2>
+  <div class="deck board">
+    <p class="why" style="margin:2px 4px 8px">Clear lines to drop junk on your rivals. Clear lines fast to block junk coming at you. Last one with room wins!</p>
+    <div id="mpList"></div>
+    <div class="msg ok" id="mpMsg" style="text-align:center">Finding players…</div>
+  </div>
+  <button class="btn ghost" id="mpCancel">Cancel</button>
+</div>
+
 <div class="screen" id="levels">
   <h2>💎 Adventure</h2>
   <div class="grid" id="lvGrid"></div>
@@ -213,7 +226,8 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
     • Clear lines in a row for a <b>combo</b>. The dots show how many moves you have left to keep it going.<br>
     • Clear many lines at once for big points.<br>
     • When no block fits, the game is over.<br>
-    • Power-ups: 🔄 turn a block, 💣 blast a 3x3 area, 🔀 get new blocks, ↩️ undo. Earn 🪙 coins to buy more.<br>
+    • Tap a block to turn it, then drag it in.<br>
+    • Power-ups: 💣 blast a 3x3 area, 🔀 get new blocks, ↩️ undo. Earn 🪙 coins to buy more.<br>
     • Adventure: clear the lines with 💎 gems to collect them all.
   </div>
   <button class="btn y" data-go="home">Got it</button>
@@ -228,6 +242,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
   <button class="btn ghost" data-go="home">Home</button>
 </div>
 
-<script src="game.js?v=3"></script>
+<script src="shared/core.js?v=4"></script>
+<script src="game.js?v=5"></script>
 </body>
 </html>
