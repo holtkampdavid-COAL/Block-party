@@ -108,18 +108,56 @@ body.battle #powers,body.puzzle #powers{visibility:hidden}
 #crowd.cheering{animation:crowdIn 1.6s ease-out forwards}#crowd.cheering span{display:inline-block;animation:jump .45s ease-in-out 3}
 @keyframes crowdIn{0%{opacity:0;transform:translateY(30px)}12%,75%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(20px)}}
 @keyframes jump{50%{transform:translateY(-14px) rotate(-6deg)}}
-#intro{position:fixed;inset:0;z-index:50;display:none;background:#1d2450}#intro.show{display:block}#intro.out{animation:introOut .45s forwards}
+#intro{position:fixed;inset:0;z-index:50;display:none;overflow:hidden;isolation:isolate}
+#intro.show{display:block}
+#intro.out{animation:introOut .42s ease-out forwards}
 @keyframes introOut{to{opacity:0}}
 #introCv{position:absolute;inset:0;width:100%;height:100%}
-#intro .skip{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 12px);background:rgba(255,255,255,.85);color:#1d2450;font-weight:900;border-radius:14px;padding:7px 14px;border:3px solid #1d2450}
-#intro .permit{position:absolute;left:50%;top:50%;width:min(320px,84vw);transform:translate(-50%,-160%) rotate(-4deg);opacity:0;transition:transform .5s cubic-bezier(.2,1.4,.4,1),opacity .3s;background:#fffbea;color:#1d2450;border:4px solid #1d2450;border-radius:16px;padding:16px 18px 20px;box-shadow:0 10px 0 #1d2450;text-align:center}
-#intro.perm .permit{transform:translate(-50%,-50%) rotate(-4deg);opacity:1}
-#intro .ph{font-weight:900;font-size:12px;letter-spacing:3px;color:#3a86ff}#intro .ph:before,#intro .ph:after{content:' ✶ ';color:#ff3b4e}
-#intro .pt{font-family:"Lilita One",sans-serif;font-size:30px;margin:4px 0 8px}
-#intro .pr{display:flex;justify-content:space-between;font-weight:900;font-size:14px;border-top:2px dashed #c9c2a8;border-bottom:2px dashed #c9c2a8;padding:6px 2px}
-#intro .pa{font-weight:900;font-size:20px;margin-top:10px}#intro .pl{font-size:13px;opacity:.75;margin-top:2px}
-#intro .ps{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%) rotate(-14deg) scale(2.6);opacity:0;font-family:"Lilita One",sans-serif;font-size:40px;color:#e0262f;border:5px solid #e0262f;border-radius:10px;padding:2px 14px;letter-spacing:2px;background:rgba(255,251,234,.6)}
-#intro.stamp .ps{animation:stamp .25s ease-in forwards}@keyframes stamp{to{opacity:.92;transform:translate(-50%,-50%) rotate(-14deg) scale(1)}}
+#intro .skip{position:absolute;z-index:2;right:max(12px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 10px);min-height:44px;padding:6px 14px;background:#fff3d3;color:#252743;font-weight:900;border:2px solid #252743;border-radius:999px;box-shadow:0 3px 0 #252743}
+#intro .skip:focus-visible{outline:3px solid #8fd3fe;outline-offset:2px}
+#intro .permit{box-sizing:border-box;position:absolute;left:50%;top:50%;width:min(368px,calc(100% - 38px));padding:18px 21px 13px;visibility:hidden;opacity:0;transform:translate(-50%,-42%) rotate(2deg);transition:transform .32s ease-out,opacity .18s,visibility .32s;background:repeating-linear-gradient(0deg,#f8e9c600 0 3px,#96744706 3px 4px),#fff0cf;color:#282944;border:3px solid #252743;border-radius:13px;box-shadow:4px 7px 0 #332c54,9px 16px 0 #332c5460}
+#intro.perm .permit{visibility:visible;opacity:1;transform:translate(-50%,-50%) rotate(-3deg)}
+#intro .permit-flag{display:flex;justify-content:center;align-items:center;gap:3px;width:65px;height:32px;margin:0 auto 8px;color:#ba3655;font-size:14px;background:linear-gradient(#fff6df 15%,#8dccea 15% 34%,#fff6df 34% 66%,#8dccea 66% 85%,#fff6df 85%);border:1.5px solid #2e3450;border-radius:4px;box-shadow:0 2px 0 #32364a}
+#intro .ph{text-align:center;font-size:11px;letter-spacing:.22em;font-weight:900;color:#3a5872}
+#intro .pt{text-align:center;font:clamp(25px,7.8vw,38px)/1.1 "Lilita One",sans-serif;margin:4px 0 14px}
+#intro .pr{display:flex;justify-content:space-between;gap:10px;font-weight:900;font-size:15px;border-block:1px dashed #aa9673;padding:7px 0}
+#intro .pa{font-weight:900;font-size:18px;margin-top:9px;line-height:1.15}
+#intro .permit-mark{position:relative;display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:63px;margin-top:4px}
+#intro .signature{position:relative;width:clamp(55px,22vw,91px);height:36px;border-bottom:1px solid #aa9673}
+#intro .signature i{position:absolute;left:0;top:5px;width:88%;height:21px;opacity:0;transform:rotate(-9deg);background:linear-gradient(160deg,transparent 48%,#3c5274 49% 51%,transparent 52%)}
+#intro .signature i:before,#intro .signature i:after{content:"";position:absolute;border:2px solid #3c5274;border-radius:50% 32% 62% 27%;transform:rotate(-17deg)}
+#intro .signature i:before{width:26px;height:15px;left:3px;top:1px;border-right-color:transparent}
+#intro .signature i:after{width:21px;height:9px;left:24px;top:7px;border-left-color:transparent}
+#intro.sign .signature i{animation:permitInk .55s ease-out forwards}
+@keyframes permitInk{from{opacity:1;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0)}}
+#intro .ps{position:relative;opacity:0;color:#b52d4e;font:clamp(19px,5.9vw,30px)/1 "Lilita One",sans-serif;letter-spacing:.05em;border:3px double #b52d4e;border-radius:6px;padding:4px 9px 3px;transform:rotate(-7deg) scale(1.3)}
+#intro.stamp .ps{animation:permitSeal .2s ease-out forwards}
+@keyframes permitSeal{to{opacity:1;transform:rotate(-7deg) scale(1)}}
+#intro .stamp-tool{position:absolute;z-index:1;width:104px;height:72px;right:6%;bottom:18px;opacity:0;transform-origin:50% 91%;pointer-events:none}
+#intro .stamp-tool .base{position:absolute;left:6px;bottom:-5px;width:91px;height:21px;border:2px solid #252743;border-radius:7px;background:#dc9c62;box-shadow:inset 0 -6px #b65a55,0 3px 0 #56384e}
+#intro .stamp-tool .grip{position:absolute;left:40px;bottom:11px;width:28px;height:51px;background:#a84659;border:2px solid #252743;border-radius:50% 50% 28% 28%;box-shadow:inset 6px 2px #cc6b70}
+#intro .stamp-tool .hand{position:absolute;left:40px;bottom:31px;width:77px;height:24px;border:2px solid #252743;border-radius:25px 12px 10px 21px;background:#efb384;box-shadow:inset 0 -5px #d99172}
+#intro .stamp-tool .hand:before{content:"";position:absolute;right:-66px;top:-6px;width:70px;height:32px;border:2px solid #252743;border-radius:6px;background:#55638f;box-shadow:inset 6px 0 #b0c4d1}
+#intro .stamp-tool .hand:after{content:"";position:absolute;left:7px;top:10px;width:23px;height:12px;border:2px solid #252743;border-radius:11px;background:#efb384;transform:rotate(22deg)}
+#intro.press .stamp-tool{animation:permitPress .79s ease-in-out both}
+@keyframes permitPress{
+  0%{opacity:0;transform:translate(105px,-88px) rotate(21deg)}
+  29%{opacity:1;transform:translate(0,-42px) rotate(4deg)}
+  47%,57%{opacity:1;transform:translate(0,0) rotate(-7deg)}
+  100%{opacity:0;transform:translate(114px,-80px) rotate(18deg)}
+}
+@media(max-height:480px){
+  #intro .permit{padding:11px 19px 7px}
+  #intro .permit-flag{height:25px;margin-bottom:6px}
+  #intro .pt{font-size:27px;margin-bottom:8px}
+  #intro .permit-mark{min-height:43px}
+}
+@media(prefers-reduced-motion:reduce){
+  #intro.out{animation-duration:.15s}
+  #intro .permit,#intro.perm .permit{transition:none;transform:translate(-50%,-50%)}
+  #intro.press .stamp-tool{animation:none}
+  #intro.sign .signature i,#intro.stamp .ps{animation-duration:.01s}
+}
 #deco{position:fixed;inset:0;pointer-events:none;display:none}body.home #deco{display:block}body.bgmode #deco{display:none!important}
 #deco .bunting{position:absolute;left:0;right:0;top:env(safe-area-inset-top);height:30px}
 #deco .bunting{background:none;display:flex;justify-content:space-around}
@@ -196,12 +234,22 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 </div>
 <div id="tip"></div>
 <div id="crowd"></div>
-<div id="intro"><canvas id="introCv"></canvas>
-  <div class="permit"><div class="ph">CITY OF CHICAGO</div><div class="pt">Block Party Permit</div>
-    <div class="pr"><span id="permWard">Ward 1</span><span id="permDate"></span></div>
-    <div class="pa" id="permAld">Ald.</div><div class="pl">Street closed to cars, open to fun.</div>
-    <div class="ps">APPROVED</div></div>
-  <button class="skip">Skip ▸</button></div>
+<div id="intro" role="region" aria-label="Chicago Block Party opening">
+  <canvas id="introCv" aria-hidden="true"></canvas>
+  <div class="permit">
+    <div class="permit-flag" aria-hidden="true">✶✶✶✶</div>
+    <div class="ph">CITY OF CHICAGO</div>
+    <div class="pt">Block Party Permit</div>
+    <div class="pr"><span id="permWard"></span><span id="permDate"></span></div>
+    <div class="pa" id="permAld"></div>
+    <div class="permit-mark">
+      <div class="signature" aria-hidden="true"><i></i></div>
+      <div class="ps">APPROVED</div>
+      <div class="stamp-tool" aria-hidden="true"><i class="grip"></i><i class="hand"></i><i class="base"></i></div>
+    </div>
+  </div>
+  <button class="skip" type="button" aria-label="Skip intro">Skip ▸</button>
+</div>
 
 <div id="stuck"><h3>No room!</h3><p>Use a power-up to keep going.</p><button class="btn ghost" id="giveUp">End game</button></div>
 
@@ -377,6 +425,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 
 <script src="shared/core.js?v=4"></script>
 <script src="game.js?v=15"></script>
-<script src="chicago.js?v=3"></script>
+<script src="chicago.js?v=4"></script>
+<script src="intro.js?v=1"></script>
 </body>
 </html>
