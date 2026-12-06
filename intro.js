@@ -48,6 +48,7 @@
     if (!pictures.has(name)) {
       const image = new Image();
       image.decoding = 'async';
+      if (name.startsWith('lakefront')) image.fetchPriority = 'high';
       image.src = 'img/intro-' + name + '.webp';
       pictures.set(name, image);
     }
@@ -59,7 +60,17 @@
 
   if (!BGMODE) {
     const size = sceneSuffix(innerWidth, innerHeight);
-    ['lakefront' + size, 'desk', 'block' + size, 'wagon', 'truck', 'train'].forEach(picture);
+    const first = 'lakefront' + size;
+    picture(first);
+    const loadRemaining = () => {
+      if (pictures.has(first)) ['train', 'desk', 'block' + size, 'wagon', 'truck'].forEach(picture);
+    };
+    const city = pictures.get(first);
+    if (city.complete) loadRemaining();
+    else {
+      city.addEventListener('load', loadRemaining, { once: true });
+      city.addEventListener('error', loadRemaining, { once: true });
+    }
   }
 
   // Cover the viewport without stretching buildings; anchor the crop on the subject.
@@ -139,6 +150,7 @@
     for (let x = 0; x < width; x += 12) {
       shape(c, [[x, 1], [x + 7, 8]], null, '#82758c', 1.1);
     }
+    if (progress === 0) { c.restore(); return; }
     const train = picture('train');
     const length = 208;
     const height = train ? length * train.naturalHeight / train.naturalWidth : 44;
