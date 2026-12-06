@@ -54,14 +54,16 @@ let rnd = Math.random;
 const SAVE_KEY = 'blockparty';
 const LS = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }, del(k) { try { localStorage.removeItem(k); } catch (e) { } } };
 const DEFAULTS = {
-  best: 0, coins: 60, inv: { rotate: 2, bomb: 2, shuffle: 2, undo: 2 }, sound: true, theme: 'night',
+  best: 0, coins: 60, inv: { rotate: 2, bomb: 2, shuffle: 2, undo: 2, line: 1, color: 1, hammer: 2 }, sound: true, theme: 'night',
   adv: [], // stars per level (index 0 = level 1)
   daily: { date: '', best: 0, streak: 0, last: '' }, games: 0, name: '', t: 0, blitzBest: 0,
 };
 const S = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), JSON.parse(LS.get(SAVE_KEY) || '{}'));
+for (const k in DEFAULTS.inv) if (S.inv[k] == null) S.inv[k] = DEFAULTS.inv[k];
 let syncT = 0;
 function persist(touch = true) { if (touch) S.t = Date.now(); LS.set(SAVE_KEY, JSON.stringify(S)); if (touch && Cloud.on) { clearTimeout(syncT); syncT = setTimeout(() => Cloud.sync(), 3000); } }
-const PRICE = { rotate: 25, bomb: 40, shuffle: 30, undo: 20 };
+const PRICE = { rotate: 25, bomb: 40, shuffle: 30, undo: 20, line: 45, color: 60, hammer: 15 };
+const AIM = { bomb: 'Tap the board to blast 3x3', line: 'Tap a square: its row and column go', color: 'Tap a block: every block of that color goes', hammer: 'Tap one block to smash it' };
 const LINE = [0, 10, 30, 60, 100, 150, 210, 280, 360, 450, 550, 660, 780, 910, 1050, 1200, 1360];
 const LEVELS = 60, DAILY_SETS = 15, BLITZ_SECS = 90, BLITZ_MAX = 120;
 
@@ -208,7 +210,7 @@ function draw() {
   ctx.save();
   if (fx.shake > 0) ctx.translate((Math.random() - .5) * fx.shake, (Math.random() - .5) * fx.shake);
   ctx.fillStyle = th.board; rr(bx - 7, by - 7, bs + 14, bs + 14, 16); ctx.fill();
-  if (powerMode === 'bomb') { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.globalAlpha = .6 + .4 * Math.sin(last / 120); rr(bx - 7, by - 7, bs + 14, bs + 14, 16); ctx.stroke(); ctx.globalAlpha = 1; }
+  if (AIM[powerMode]) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.globalAlpha = .6 + .4 * Math.sin(last / 120); rr(bx - 7, by - 7, bs + 14, bs + 14, 16); ctx.stroke(); ctx.globalAlpha = 1; }
   // preview
   let snap = null, hl = null;
   if (drag && !drag.maybeTap) { snap = snapOf(drag); if (snap.ok) { const w = wouldClear(G.tray[drag.i], snap.r, snap.c); hl = new Set(); w.rows.forEach(y => { for (let x = 0; x < N; x++) hl.add(y * N + x); }); w.cols.forEach(x => { for (let y = 0; y < N; y++) hl.add(y * N + x); }); } }
@@ -464,7 +466,7 @@ function checkStuck() {
   G.stuck = !any;
   if (!G.stuck) { $('stuck').classList.remove('show'); return; }
   if (G.mode === 'battle') return battleOut();
-  const canHelp = ['bomb', 'shuffle', 'undo'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
+  const canHelp = ['bomb', 'shuffle', 'undo', 'line', 'color', 'hammer'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
   if (canHelp) setTimeout(() => { if (G && G.stuck && !G.over) $('stuck').classList.add('show'); }, 450);
   else setTimeout(() => finish(false), 800);
 }
@@ -479,7 +481,7 @@ function usePower(k) {
     if (S.coins < PRICE[k]) { SND.bad(); return tip(`Need 🪙${PRICE[k]} to buy`); }
     S.coins -= PRICE[k]; S.inv[k]++; persist(); SND.coin(); tip(`Bought ${k} for 🪙${PRICE[k]}`);
   }
-  if (k === 'bomb') { powerMode = 'bomb'; tip('Tap the board to blast 3x3'); }
+  if (AIM[k]) { powerMode = k; tip(AIM[k]); $('stuck').classList.remove('show'); }
   if (k === 'shuffle') {
     S.inv.shuffle--; G.undo = null;
     const keep = G.tray.slice(0, 3).map(p => !!p), fresh = genSet(), hold = G.tray[3] || null;
@@ -510,14 +512,23 @@ function rotatePiece(i) {
   refresh(); checkStuck(); save();
 }
 const fitsTurned = p => { let c = p.cells; for (let k = 0; k < 3; k++) { c = rot(c); if (canFitAny(mkPiece(c, p.color))) return true; } return false; };
-function bombAt(r, c) {
-  S.inv.bomb--; persist(); powerMode = null; tip('');
+// Board-aimed power-ups: Bomb (3x3), Line Blaster (row + column), Color Bomb (one color), Hammer (one block).
+function aimAt(r, c) {
+  const k = powerMode, ids = new Set(), here = G.board[r][c];
+  if ((k === 'color' || k === 'hammer') && !here) { SND.bad(); return tip('Tap a block, not an empty square'); }
+  if (k === 'bomb') for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) { if (y >= 0 && x >= 0 && y < N && x < N) ids.add(y * N + x); }
+  if (k === 'line') for (let j = 0; j < N; j++) { ids.add(r * N + j); ids.add(j * N + c); }
+  if (k === 'color') for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const b = G.board[y][x]; if (b && b.k === here.k) ids.add(y * N + x); }
+  if (k === 'hammer') ids.add(r * N + c);
+  if (![...ids].some(id => G.board[id / N | 0][id % N])) { SND.bad(); return tip('Nothing to clear there'); }
+  S.inv[k]--; persist(); powerMode = null; tip('');
   G.undo = null;
-  const ids = new Set();
-  for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) if (y >= 0 && x >= 0 && y < N && x < N) ids.add(y * N + x);
   const cx = bx + (c + .5) * cell, cy = by + (r + .5) * cell;
   const gems = clearCells(ids, cx, cy, 0); G.gemsLeft -= gems;
-  burst(cx, cy, '#ffd23f', 30, 1.6); fx.shake = 22; SND.bomb(); buzz([40, 30, 60]);
+  if (k === 'bomb') { burst(cx, cy, '#ffd23f', 30, 1.6); fx.shake = 22; SND.bomb(); buzz([40, 30, 60]); }
+  if (k === 'line') { for (let j = 0; j < N; j++) { burst(bx + (j + .5) * cell, cy, '#22c7d6', 3, 1.2); burst(cx, by + (j + .5) * cell, '#22c7d6', 3, 1.2); } fx.shake = 16; SND.clear(2, 1); buzz([30, 20, 30]); }
+  if (k === 'color') { floatText('🌈 ' + ids.size + ' gone!', W / 2, by + bs * .4, PAL[here.k].c, 38, 1.2); fx.shake = 14; SND.clear(3, 1); buzz([20, 20, 40]); }
+  if (k === 'hammer') { burst(cx, cy, '#ffffff', 16, 1.1); fx.shake = 8; tone(140, .12, 'square', .15); buzz(25); }
   refresh(); afterMove();
 }
 let tipT = 0;
@@ -537,9 +548,10 @@ cv.addEventListener('pointerdown', e => {
   if (G.mode === 'battle' && (performance.now() < G.start || !G.alive)) return;
   if (AC && AC.state === 'suspended') AC.resume();
   const x = e.clientX, y = e.clientY;
-  if (powerMode === 'bomb') {
+  if (AIM[powerMode]) {
     const c = Math.floor((x - bx) / cell), r = Math.floor((y - by) / cell);
-    if (r >= 0 && c >= 0 && r < N && c < N) bombAt(r, c);
+    if (r >= 0 && c >= 0 && r < N && c < N) aimAt(r, c);
+    else { powerMode = null; tip(''); refresh(); }
     return;
   }
   const i = trayIndexAt(x, y);
