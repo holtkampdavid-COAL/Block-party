@@ -470,12 +470,14 @@ function tick(ts2) {
   fx.shake = Math.max(0, fx.shake - dt * 40);
   if (G && G.mode === 'battle') battleTick();
   animTick(dt);
-  if (G && G.mode === 'blitz' && !G.over && !G.stuck && !document.querySelector('.screen.show') && !$('intro').classList.contains('show')) {
+  const intro = $('intro').classList;
+  if (G && G.mode === 'blitz' && !G.over && !G.stuck && !document.querySelector('.screen.show') && !intro.contains('show')) {
     const before = Math.ceil(G.timeLeft); G.timeLeft -= dt;
     if (Math.ceil(G.timeLeft) !== before) { refresh(); if (G.timeLeft <= 5 && G.timeLeft > 0) tone(880, .06, 'square', .05); }
     if (G.timeLeft <= 0) { G.timeUp = true; finish(false); }
   }
-  if (BGMODE || document.body.classList.contains('home')) { demoTick(dt); drawDemo(); } else draw();
+  if (BGMODE || document.body.classList.contains('home')) { demoTick(dt); drawDemo(); }
+  else if (!intro.contains('show') || intro.contains('revealing') || intro.contains('out')) draw();
   requestAnimationFrame(tick);
 }
 function burst(x, y, col, n = 5, power = 1) {
