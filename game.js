@@ -474,6 +474,7 @@ function place(i, r, c) {
     G.combo++; G.since = 0;
     const gain = LINE[Math.min(L, LINE.length - 1)] * G.combo;
     pts += gain; G.lines += L;
+    chal('lines', L); chal('combo', G.combo); if (L >= 2) chal('multi');
     const words = ['', '', 'Nice!', 'Great!', 'Amazing!', 'Unreal!', 'LEGENDARY!'];
     if (L >= 2) floatText(words[Math.min(L, 6)], W / 2, by + bs * .38, '#ffd23f', 46, 1.2);
     if (G.combo >= 2) floatText('Combo ' + G.combo, W / 2, by + bs * .52, '#ff8fc4', 34, 1.1);
@@ -482,14 +483,18 @@ function place(i, r, c) {
     addCoins(L, false);
     if (gems) { G.gemsLeft -= gems; }
     if (G.mode === 'battle') battleAttack(L);
+    if (same) chal('same');
     if (same) { const b = 100 * same * G.combo; pts += b; floatText('🌈 Same color! +' + b, W / 2, by + bs * .24, '#ff8fc4', 32, 1.4); addCoins(3 * same, false); }
     if (G.mode === 'blitz') { const add = L * 2 + (L >= 3 ? 3 : 0); G.timeLeft = Math.min(BLITZ_MAX, G.timeLeft + add); floatText('⏱ +' + add + 's', W / 2, by + bs * .9, '#22c7d6', 28, 1); }
-    if (!filled()) { pts += 300; floatText('ALL CLEAR! +300', W / 2, by + bs * .66, '#3ddc84', 36, 1.5); addCoins(10, false); }
+    if (!filled()) { chal('allclear'); pts += 300; floatText('ALL CLEAR! +300', W / 2, by + bs * .66, '#3ddc84', 36, 1.5); addCoins(10, false); }
   } else {
     G.since++; if (G.since >= 3 && G.combo) { G.combo = 0; }
     SND.place(); buzz(8);
   }
   G.score += pts; G.moves++;
+  chal('place');
+  if (G.mode === 'classic') chal('classic', G.score);
+  if (G.mode === 'blitz') chal('blitz', G.score);
   tickBombs();
   floatText('+' + pts, midX, midY, '#fff', L ? 30 : 22, .8);
   if (gameLevel() > lvlBefore) { floatText('⚡ Level ' + gameLevel() + '!', W / 2, by + bs * .5, '#ffd23f', 44, 1.6); tip('Level ' + gameLevel() + ': trickier blocks!'); SND.win(); }
@@ -506,7 +511,7 @@ function clearCells(ids, ox, oy, k, byLine = false) {
     const y = id / N | 0, x = id % N, b = G.board[y][x]; if (!b) return;
     if (b.lock && !byLine) return;
     if (b.ice) { b.ice = 0; burst(bx + (x + .5) * cell, by + (y + .5) * cell, '#cdefff', 8); fx.pops.push({ r: y, c: x, t: 0 }); return; }
-    if (b.tick) { G.score += 50; floatText('💣 Saved! +50', bx + (x + .5) * cell, by + (y + .5) * cell, '#3ddc84', 26, 1); addCoins(2, false); }
+    if (b.tick) { chal('saved'); G.score += 50; floatText('💣 Saved! +50', bx + (x + .5) * cell, by + (y + .5) * cell, '#3ddc84', 26, 1); addCoins(2, false); }
     if (b.gem) gems++;
     const d = Math.hypot(x - (ox - bx) / cell, y - (oy - by) / cell);
     fx.clears.push({ r: y, c: x, k: b.k, gem: b.gem, t: 0, delay: d * .025 });
@@ -541,14 +546,14 @@ function usePower(k) {
   }
   if (AIM[k]) { powerMode = k; tip(AIM[k]); $('stuck').classList.remove('show'); }
   if (k === 'shuffle') {
-    S.inv.shuffle--; G.undo = null;
+    S.inv.shuffle--; chal('power'); G.undo = null;
     const keep = G.tray.slice(0, 3).map(p => !!p), fresh = genSet(), hold = G.tray[3] || null;
     G.tray = keep.map((k, i) => k ? fresh[i] : null).concat([hold]);
     if (G.tray.slice(0, 3).every(x => !x)) G.tray = fresh.concat([hold]);
     G.rotFree = -1; SND.coin(); afterMove();
   }
   if (k === 'undo') {
-    S.inv.undo--; Object.assign(G, JSON.parse(G.undo)); G.undo = null; G.rotFree = -1; SND.pick(); afterMove();
+    S.inv.undo--; chal('power'); Object.assign(G, JSON.parse(G.undo)); G.undo = null; G.rotFree = -1; SND.pick(); afterMove();
   }
   persist(); refresh();
 }
@@ -579,7 +584,7 @@ function aimAt(r, c) {
   if (k === 'color') for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const b = G.board[y][x]; if (b && b.k === here.k) ids.add(y * N + x); }
   if (k === 'hammer') ids.add(r * N + c);
   if (![...ids].some(id => { const b = G.board[id / N | 0][id % N]; return b && !b.lock; })) { SND.bad(); return tip(here && here.lock ? HAZ_TIP.lock : 'Nothing to clear there'); }
-  S.inv[k]--; persist(); powerMode = null; tip('');
+  S.inv[k]--; chal('power'); persist(); powerMode = null; tip('');
   G.undo = null;
   const cx = bx + (c + .5) * cell, cy = by + (r + .5) * cell;
   const gems = clearCells(ids, cx, cy, 0); G.gemsLeft -= gems;
@@ -856,6 +861,7 @@ function drawBattle() {
 function battleOver(v) {
   if (MP.phase === 'over') return;
   MP.phase = 'over'; clearInterval(MP.timer); MP.timer = 0;
+  chal('battle');
   G.over = true; G.alive = false; $('stuck').classList.remove('show');
   const me = v.players.find(p => p.you) || {}, place = me.place || v.players.length;
   const prize = [0, 30, 15, 8, 3][place] || 0; if (prize) addCoins(prize, false);
@@ -871,9 +877,79 @@ function battleOver(v) {
 }
 function leaveBattle() { if (MP.timer || MP.phase) { mpCall('leave').catch(() => { }); mpStop(); } $('giveUp').style.display = ''; $('stuck').querySelector('h3').textContent = 'No room!'; $('stuck').querySelector('p').textContent = 'Use a power-up to keep going.'; }
 
+// ---------- daily challenges + login streak ----------
+// Three new challenges every day (the same three for everyone), each paying coins or power-ups when claimed.
+const CHALS = [
+  { id: 'lines', ev: 'lines', goal: 25, txt: 'Clear 25 lines', pay: { coins: 40 } },
+  { id: 'lines2', ev: 'lines', goal: 60, txt: 'Clear 60 lines', pay: { coins: 80 } },
+  { id: 'combo', ev: 'combo', max: 1, goal: 4, txt: 'Reach a 4x combo', pay: { coins: 50 } },
+  { id: 'multi', ev: 'multi', goal: 3, txt: 'Clear 2+ lines at once, 3 times', pay: { bomb: 1 } },
+  { id: 'same', ev: 'same', goal: 1, txt: 'Clear a line all one color 🌈', pay: { color: 1 } },
+  { id: 'c1500', ev: 'classic', max: 1, goal: 1500, txt: 'Score 1,500 in one Classic game', pay: { coins: 60 } },
+  { id: 'c3000', ev: 'classic', max: 1, goal: 3000, txt: 'Score 3,000 in one Classic game', pay: { coins: 100 } },
+  { id: 'blitz', ev: 'blitz', max: 1, goal: 800, txt: 'Score 800 in Blitz', pay: { line: 1 } },
+  { id: 'adv', ev: 'adv', goal: 2, txt: 'Beat 2 Adventure levels', pay: { coins: 50 } },
+  { id: 'daily', ev: 'daily', goal: 1, txt: "Play today's Daily puzzle", pay: { shuffle: 1 } },
+  { id: 'powers', ev: 'power', goal: 3, txt: 'Use 3 power-ups', pay: { coins: 40 } },
+  { id: 'bombs', ev: 'saved', goal: 2, txt: 'Clear 2 countdown bombs 💣', pay: { hammer: 2 } },
+  { id: 'battle', ev: 'battle', goal: 1, txt: 'Play a Block Battle', pay: { coins: 60 } },
+  { id: 'place', ev: 'place', goal: 80, txt: 'Place 80 blocks', pay: { undo: 2 } },
+  { id: 'clear', ev: 'allclear', goal: 1, txt: 'Clear the whole board', pay: { coins: 120 } },
+];
+const LOGIN_PAY = [{ coins: 20 }, { coins: 30 }, { hammer: 2 }, { coins: 50 }, { bomb: 1, line: 1 }, { coins: 80 }, { coins: 150, color: 1 }];
+const payText = pay => Object.entries(pay).map(([k, n]) => k === 'coins' ? '🪙' + n : n + ' ' + ({ bomb: '💣', shuffle: '🔀', undo: '↩️', hammer: '🔨', line: '➕', color: '🌈' })[k]).join(' + ');
+function givePay(pay) { for (const [k, n] of Object.entries(pay)) { if (k === 'coins') S.coins += n; else S.inv[k] = (S.inv[k] || 0) + n; } persist(); menuText(); refresh(); }
+function dayStr(off = 0) { const d = new Date(); d.setDate(d.getDate() + off); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function todayChals() {
+  const d = today();
+  if (!S.ch || S.ch.date !== d) {
+    const r = mulberry(+d.replace(/-/g, '') * 31 + 7), pool = CHALS.map(c => c.id), pick = [];
+    while (pick.length < 3) { const id = pool.splice(r() * pool.length | 0, 1)[0]; if (id === 'lines2' && pick.includes('lines') || id === 'lines' && pick.includes('lines2') || id === 'c3000' && pick.includes('c1500') || id === 'c1500' && pick.includes('c3000')) continue; pick.push(id); }
+    S.ch = { date: d, list: pick.map(id => ({ id, n: 0, got: 0 })) }; persist(false);
+  }
+  return S.ch.list.map(x => Object.assign({}, CHALS.find(c => c.id === x.id), x));
+}
+function chal(ev, n = 1) {
+  if (!G || BGMODE) return;
+  todayChals();
+  let done = false;
+  for (const x of S.ch.list) {
+    const c = CHALS.find(c => c.id === x.id); if (!c || c.ev !== ev || x.n >= c.goal) continue;
+    x.n = Math.min(c.goal, c.max ? Math.max(x.n, n) : x.n + n);
+    if (x.n >= c.goal) { done = true; setTimeout(() => tip('⭐ Challenge done: ' + c.txt + '!'), 600); }
+  }
+  persist(false); if (done) { tone(880, .1, 'triangle', .1); tone(1175, .14, 'triangle', .1, .1); menuText(); }
+}
+const chalsReady = () => todayChals().filter(c => c.n >= c.goal && !c.got).length;
+function openChals() {
+  const L = todayChals();
+  $('chalList').innerHTML = L.map((c, i) => `<div class="ch${c.got ? ' got' : ''}"><div class="t"><b>${c.txt}</b><span class="bar"><i style="width:${Math.round(100 * Math.min(1, c.n / c.goal))}%"></i></span><small>${c.got ? 'Claimed ✓' : Math.min(c.n, c.goal).toLocaleString() + ' / ' + c.goal.toLocaleString()}</small></div>` +
+    `<button class="claim" data-i="${i}" ${c.n >= c.goal && !c.got ? '' : 'disabled'}>${payText(c.pay)}</button></div>`).join('');
+  $('chalList').querySelectorAll('.claim').forEach(b => b.onclick = () => {
+    const x = S.ch.list[+b.dataset.i], c = CHALS.find(c => c.id === x.id); if (x.got || x.n < c.goal) return;
+    x.got = 1; givePay(c.pay); SND.coin(); openChals();
+  });
+  const st = (S.login || {}).streak || 0;
+  $('chalLogin').innerHTML = `🔥 ${st} day login streak · new challenges at midnight`;
+  show('chal');
+}
+// The first visit each day pays a reward that grows over a 7-day streak.
+function checkLogin() {
+  if (BGMODE) return;
+  const d = today(), L = S.login || { last: '', streak: 0 };
+  if (L.last === d) return;
+  L.streak = L.last === dayStr(-1) ? L.streak + 1 : 1; L.last = d; S.login = L;
+  const day = (L.streak - 1) % 7, pay = LOGIN_PAY[day];
+  givePay(pay);
+  $('loginDays').innerHTML = LOGIN_PAY.map((p, i) => `<div class="${i < day ? 'past' : i === day ? 'now' : ''}"><small>Day ${i + 1}</small>${payText(p)}</div>`).join('');
+  $('loginTitle').textContent = L.streak > 1 ? `🔥 ${L.streak} days in a row!` : 'Welcome back!';
+  $('loginGot').textContent = 'You got ' + payText(pay);
+  setTimeout(() => { if ($('menu').classList.contains('show')) show('login'); }, 700);
+}
+
 // ---------- UI ----------
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); document.body.classList.toggle('home', HOME.includes(id)); }
-const HOME = ['menu', 'levels', 'help', 'who', 'lead', 'mp'];
+const HOME = ['menu', 'levels', 'help', 'who', 'lead', 'mp', 'chal', 'login'];
 function refresh() {
   $('coinN').textContent = S.coins;
   if (!G) return;
@@ -923,7 +999,7 @@ function finish(win) {
     if (win) {
       const st = G.moves <= G.par ? 3 : G.moves <= G.par * 1.5 ? 2 : 1;
       S.adv[G.level - 1] = Math.max(S.adv[G.level - 1] || 0, st);
-      addCoins(10 + G.level, false);
+      addCoins(10 + G.level, false); chal('adv');
       title = `Level ${G.level} done!`; stars = '⭐'.repeat(st) + '☆'.repeat(3 - st);
       info = `${G.moves} moves · 🪙 +${G.coinsEarned} coins`; main = G.level < LEVELS ? 'Next level' : 'Play again';
       confetti(); SND.win();
@@ -936,6 +1012,7 @@ function finish(win) {
       S.daily.streak = S.daily.last === yd ? S.daily.streak + 1 : 1; S.daily.last = d; S.daily.date = d; S.daily.best = 0;
       addCoins(15, false);
     }
+    chal('daily');
     const nb = G.score > S.daily.best; if (nb) S.daily.best = G.score;
     title = G.sets >= DAILY_SETS && G.tray.slice(0, 3).every(x => !x) ? '📅 Puzzle done!' : '📅 Out of room!';
     info = `Today's best ${S.daily.best} · 🔥 ${S.daily.streak} day streak<br>Come back tomorrow for a new puzzle`;
@@ -968,6 +1045,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.datas
 async function go(where) {
   if (where === 'home') { leaveBattle(); document.body.classList.remove('battle'); menuText(); show('menu'); return; }
   if (where === 'lead') return openLead();
+  if (where === 'chal') return openChals();
   if (['classic', 'adventure', 'daily', 'battle', 'blitz'].includes(where)) {
     if (Cloud.ready) await Cloud.ready;
     if (needName()) return openWho(() => go(where));
@@ -1002,6 +1080,7 @@ function menuText() {
   $('soundBtn').textContent = S.sound ? '🔊' : '🔇';
   $('mName').textContent = myName() || 'Your name';
   $('mBlitz').textContent = S.blitzBest ? 'Best ' + S.blitzBest : '90 seconds!';
+  const rd = chalsReady(); $('chalBtn').classList.toggle('ready', rd > 0); $('chalN').textContent = rd || '';
   $('mCoins').textContent = S.coins;
   $('coinN').textContent = S.coins; $('mCoins').textContent = S.coins;
 }
@@ -1016,5 +1095,5 @@ function applyTheme() { for (const t of THEME_ORDER) document.body.classList.tog
 addEventListener('resize', () => { layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
-applyTheme(); menuText(); layout(); show('menu'); if (!BGMODE) Cloud.start(); if (BGMODE) document.body.classList.add('bgmode'); requestAnimationFrame(tick);
+applyTheme(); menuText(); layout(); show('menu'); if (!BGMODE) Cloud.start(); Promise.resolve(Cloud.ready).catch(() => { }).then(checkLogin); if (BGMODE) document.body.classList.add('bgmode'); requestAnimationFrame(tick);
 window.BP = { get G() { return G; }, place, newGame, fits, layout: () => ({ bx, by, cell, trayY, trayH, W }) };
