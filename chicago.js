@@ -53,7 +53,7 @@ function cheer(combo, L) {
 }
 
 // ---------- the opening ----------
-// About 8 seconds: fly over the skyline, the alder approves the permit, two cars close the street, the board appears.
+// About 10 seconds: fly over the skyline, the alder approves the permit, two cars close the street, the board appears.
 // Tap anywhere to skip. It plays before the first game of each visit.
 let introDone = false;
 function playIntro(then) {
@@ -65,7 +65,7 @@ function playIntro(then) {
   $('permAld').textContent = 'Ald. ' + name;
   $('permDate').textContent = new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
   box.className = 'show'; let t0 = performance.now(), raf = 0, stamped = false, honked = false, over = false;
-  const D = 8.2;
+  const D = 10.2, PERM = 3.2, STAMP = 4, STREET = 7.6;   // the approved permit stays up about 3.5 s so it can be read
   const fit = () => { const d = Math.min(2, devicePixelRatio || 1); cv2.width = innerWidth * d; cv2.height = innerHeight * d; c.setTransform(d, 0, 0, d, 0, 0); };
   fit();
   // a made-up skyline with a couple of very Chicago towers
@@ -101,17 +101,17 @@ function playIntro(then) {
       c.fillStyle = '#2a7bd6'; c.fillRect(0, base, W2, H2 - base);   // the lake
       c.fillStyle = 'rgba(255,255,255,.25)'; for (let i = 0; i < 14; i++) c.fillRect((i * 97 + t * 60) % W2, base + 10 + (i % 5) * 18, 30, 2);
       title(c, W2, H2 * .14, 'CHICAGO', Math.min(1, t * 1.5));
-    } else if (t < 5.6) { // the permit
+    } else if (t < STREET) { // the permit
       c.fillStyle = '#1d2450'; c.fillRect(0, 0, W2, H2);
-      if (!stamped && t > 4.2) { stamped = true; SND.stamp(); buzz(40); }
+      if (!stamped && t > STAMP) { stamped = true; SND.stamp(); buzz(40); }
     } else { // top-down street: houses on both sides, two cars park across it
-      const p = Math.min(1, (t - 5.6) / 1.4);
+      const p = Math.min(1, (t - STREET) / 1.4);
       street(c, W2, H2, p, t);
-      if (!honked && t > 6.3) { honked = true; SND.honk(); }
-      if (t > 7) title(c, W2, H2 * .5, 'STREET CLOSED!', Math.min(1, (t - 7) * 3), '#ffd23f');
+      if (!honked && t > STREET + .7) { honked = true; SND.honk(); }
+      if (t > STREET + 1.4) title(c, W2, H2 * .5, 'STREET CLOSED!', Math.min(1, (t - STREET - 1.4) * 3), '#ffd23f');
     }
-    box.classList.toggle('perm', t >= 3.2 && t < 5.6);
-    box.classList.toggle('stamp', t >= 4.2 && t < 5.6);
+    box.classList.toggle('perm', t >= PERM && t < STREET);
+    box.classList.toggle('stamp', t >= STAMP && t < STREET);
     if (t >= D) return finish();
     raf = requestAnimationFrame(frame);
   }

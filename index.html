@@ -39,9 +39,9 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #goalbar .pill{background:rgba(0,0,0,.22);color:#fff;border:0;box-shadow:none;min-height:0;border-radius:20px;padding:6px 14px;display:flex;align-items:center;gap:6px;font-size:16px}
 #goalbar .pill:empty{display:none}
 .dots{display:inline-flex;gap:3px}.dots i{width:7px;height:7px;border-radius:50%;background:#ffd23f}.dots i.off{background:rgba(255,255,255,.25)}
-#powers{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;justify-content:center;gap:4px}
-#powers button{position:relative;flex:1 1 0;max-width:64px;min-width:0;height:58px;border-radius:16px;background:rgba(255,255,255,.16);font-size:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;box-shadow:0 4px 0 rgba(0,0,0,.2)}
-#powers button small{font-size:8px;white-space:nowrap;font-weight:800;opacity:.9;margin-top:3px;letter-spacing:.3px}
+#powers{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;justify-content:center;gap:12px}
+#powers button{position:relative;flex:1 1 0;max-width:104px;min-width:0;height:58px;border-radius:16px;background:rgba(255,255,255,.16);font-size:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;box-shadow:0 4px 0 rgba(0,0,0,.2)}
+#powers button small{font-size:11px;white-space:nowrap;font-weight:800;opacity:.9;margin-top:3px;letter-spacing:.3px}
 #powers button b{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:#ff4d5e;font-size:13px;display:grid;place-items:center;padding:0 5px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
 #powers button b.buy{background:#ffb020;color:#3a2400}
 #powers button.on{background:#ffd23f;color:#3a2400;transform:translateY(-4px)}
@@ -120,6 +120,25 @@ body.battle #powers,body.puzzle #powers{visibility:hidden}
 #intro .pa{font-weight:900;font-size:20px;margin-top:10px}#intro .pl{font-size:13px;opacity:.75;margin-top:2px}
 #intro .ps{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%) rotate(-14deg) scale(2.6);opacity:0;font-family:"Lilita One",sans-serif;font-size:40px;color:#e0262f;border:5px solid #e0262f;border-radius:10px;padding:2px 14px;letter-spacing:2px;background:rgba(255,251,234,.6)}
 #intro.stamp .ps{animation:stamp .25s ease-in forwards}@keyframes stamp{to{opacity:.92;transform:translate(-50%,-50%) rotate(-14deg) scale(1)}}
+#deco{position:fixed;inset:0;pointer-events:none;display:none}body.home #deco{display:block}body.bgmode #deco{display:none!important}
+#deco .bunting{position:absolute;left:0;right:0;top:env(safe-area-inset-top);height:30px}
+#deco .bunting{background:none;display:flex;justify-content:space-around}
+#deco .bunting i{display:block;width:30px;height:30px;clip-path:polygon(0 0,100% 0,50% 100%);position:relative}
+#deco .bunting i:nth-child(odd){background:#b3ddf2}#deco .bunting i:nth-child(even){background:#fff}
+#deco .bunting i b{position:absolute;left:0;right:0;top:2px;text-align:center;color:#e4002b;font-size:13px;line-height:1}
+#deco .bh{position:absolute;left:2px;top:calc(env(safe-area-inset-top) + 30px);width:min(120px,29vw)}
+#deco .bhb{transform-origin:80px 140px;animation:bounceH 1.1s ease-in-out infinite}
+#deco .kid{animation:kid 1.1s ease-in-out infinite}
+@keyframes bounceH{0%,100%{transform:scale(1,1)}45%{transform:scale(1.05,.93)}70%{transform:scale(.97,1.04)}}
+@keyframes kid{0%,100%{transform:translateY(0)}50%{transform:translateY(-34px)}}
+#deco .hy{position:absolute;right:-4px;top:calc(env(safe-area-inset-top) + 36px);width:min(170px,42vw);transform:scaleX(-1)}
+#deco .hy .w{animation:flow .5s linear infinite}#deco .hy .drops{animation:drops .6s ease-in-out infinite}@keyframes drops{50%{transform:translateY(6px);opacity:.5}}#deco .hy .w2{animation-duration:.4s}
+@keyframes flow{to{stroke-dashoffset:-22}}
+#menu{background:linear-gradient(180deg,rgba(179,221,242,.38) 0%,rgba(16,20,56,.05) 30%,rgba(16,20,56,.2) 60%,rgba(16,20,56,.7) 100%)!important}
+#menu .go{background:linear-gradient(180deg,#ff7d8b 0%,#e4002b 55%,#b5001f 100%)}#menu .go small{color:#fff;opacity:.9}
+.friends.battle{background:linear-gradient(180deg,#e2f4fc 0%,#b3ddf2 100%)!important}
+.logo .l1{color:#b3ddf2!important}.logo .l0{color:#fff!important}.logo .l0 i{color:#e4002b!important}
+.friends.blitz .tx{font-size:15px}
 #mName{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .deck{width:min(340px,92vw);background:rgba(255,251,240,.96);color:#1d2450;border:4px solid #1d2450;border-radius:26px;padding:16px;box-shadow:0 8px 0 #1d2450,0 18px 40px rgba(8,12,40,.4);text-align:left}
 .deck label{display:block;font-weight:900;font-size:15px;margin:10px 0 4px}
@@ -171,13 +190,9 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 <div id="goalbar"><div class="pill" id="goal"></div><div class="pill" id="combo"></div></div>
 
 <div id="powers">
-  <button data-p="bomb"><span>🚒</span><small>HYDRANT</small><b></b></button>
-  <button data-p="line"><span>🏰</span><small>BOUNCE</small><b></b></button>
-  <button data-p="color"><span>🔥</span><small>GRILL</small><b></b></button>
+  <button data-p="bomb"><span>🚒</span><small>POP HYDRANT</small><b></b></button>
   <button data-p="hammer"><span>🎯</span><small>CORNHOLE</small><b></b></button>
-  <button data-p="egg"><span>🥚</span><small>EGG</small><b></b></button>
-  <button data-p="shuffle"><span>🍦</span><small>ICE CREAM</small><b></b></button>
-  <button data-p="undo"><span>↩️</span><small>UNDO</small><b></b></button>
+  <button data-p="undo"><span>⛳</span><small>MULLIGAN</small><b></b></button>
 </div>
 <div id="tip"></div>
 <div id="crowd"></div>
@@ -190,6 +205,36 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 
 <div id="stuck"><h3>No room!</h3><p>Use a power-up to keep going.</p><button class="btn ghost" id="giveUp">End game</button></div>
 
+<div id="deco" aria-hidden="true">
+  <div class="bunting"><i></i><i><b>✶</b></i><i></i><i><b>✶</b></i><i></i><i><b>✶</b></i><i></i><i><b>✶</b></i><i></i><i><b>✶</b></i><i></i><i><b>✶</b></i></div>
+  <svg class="bh" viewBox="0 0 160 150">
+    <g class="bhb">
+      <rect x="18" y="58" width="124" height="78" rx="12" fill="#ff5fa2" stroke="#1d2450" stroke-width="5"/>
+      <rect x="6" y="34" width="34" height="102" rx="10" fill="#3a86ff" stroke="#1d2450" stroke-width="5"/>
+      <rect x="120" y="34" width="34" height="102" rx="10" fill="#3a86ff" stroke="#1d2450" stroke-width="5"/>
+      <path d="M6 38 L23 8 L40 38 Z M120 38 L137 8 L154 38 Z" fill="#ffd23f" stroke="#1d2450" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M40 62 q10 -14 20 0 q10 -14 20 0 q10 -14 20 0 q10 -14 20 0" fill="#ffd23f" stroke="#1d2450" stroke-width="5"/>
+      <path d="M56 136 v-30 a24 24 0 0 1 48 0 v30 z" fill="#1d2450"/>
+      <path d="M62 136 v-28 a18 18 0 0 1 36 0 v28 z" fill="#8fd3fe"/>
+      <circle cx="80" cy="112" r="7" fill="#ffcf9e" stroke="#1d2450" stroke-width="3" class="kid"/>
+    </g>
+  </svg>
+  <svg class="hy" viewBox="0 0 220 150">
+    <path class="w w1" d="M58 62 Q120 -10 210 70" fill="none" stroke="#8fd3fe" stroke-width="12" stroke-linecap="round" stroke-dasharray="10 12"/>
+    <path class="w w2" d="M58 66 Q140 20 200 120" fill="none" stroke="#d9f2ff" stroke-width="6" stroke-linecap="round" stroke-dasharray="6 14"/>
+    <path class="w w3" d="M60 60 Q100 -30 170 40" fill="none" stroke="#5ec8f2" stroke-width="7" stroke-linecap="round" stroke-dasharray="4 10"/>
+    <g class="drops" fill="#bfe8ff"><circle cx="205" cy="76" r="5"/><circle cx="196" cy="126" r="4"/><circle cx="172" cy="46" r="4"/><circle cx="214" cy="96" r="3"/></g>
+    <g stroke="#1d2450" stroke-width="5" stroke-linejoin="round">
+      <rect x="10" y="132" width="56" height="14" rx="4" fill="#b5001f"/>
+      <rect x="16" y="50" width="44" height="86" rx="8" fill="#e4002b"/>
+      <path d="M12 52 h52 a26 22 0 0 0 -52 0 z" fill="#ff4b5c"/>
+      <rect x="32" y="12" width="12" height="12" rx="3" fill="#e4002b"/>
+      <rect x="56" y="58" width="18" height="16" rx="4" fill="#e4002b"/>
+      <rect x="2" y="78" width="16" height="16" rx="4" fill="#e4002b"/>
+    </g>
+    <rect x="22" y="58" width="8" height="70" rx="4" fill="#ff8a96"/>
+  </svg>
+</div>
 <div class="screen show" id="menu">
   <div class="mascot" aria-hidden="true"><svg viewBox="0 0 200 200">
     <rect x="22" y="34" width="156" height="150" rx="34" fill="#c98a00"/>
@@ -314,7 +359,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
     • When no block fits, the game is over.<br>
     • Tap a block to turn it, then drag it in.<br>
     • Watch out as you level up: 🕳️ potholes need 2 clears, 🚗 parked cars only go with a full line (or the tow truck), 🌧️ rain clouds count down and leave puddles unless you clear them.<br>
-    • Power-ups: 🚒 fire hydrant blasts 3x3, 🏰 bounce house clears a row and column, 🔥 grill flare-up clears one color, 🎯 cornhole knocks out a block (hit the lit target for a bonus), 🥚 egg toss clears up a column, 🍦 ice cream truck brings new blocks, ↩️ undo. Earn 🪙 coins to buy more.<br>
+    • Power-ups: 🚒 pop the fire hydrant to spray away a 3x3 area, 🎯 cornhole toss knocks out one block (hit the lit target for a bonus), ⛳ mulligan takes back your last move. Earn 🪙 coins to buy more.<br>
     • ⭐ Three new challenges every day, and a gift each day you come back.<br>
     • Adventure: party across 8 Chicago neighborhoods and clear the lines with 💎 gems to collect them all. 🧩 Puzzles: use exactly the blocks you get.
   </div>
@@ -331,7 +376,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 </div>
 
 <script src="shared/core.js?v=4"></script>
-<script src="game.js?v=14"></script>
-<script src="chicago.js?v=2"></script>
+<script src="game.js?v=15"></script>
+<script src="chicago.js?v=3"></script>
 </body>
 </html>
