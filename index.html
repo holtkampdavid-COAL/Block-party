@@ -11,9 +11,12 @@
 <link rel="icon" href="img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <style>
+@font-face{font-family:'Lilita One';font-weight:400;font-display:swap;src:url(fonts/lilita-one-400.woff2) format('woff2')}
+@font-face{font-family:'Nunito';font-weight:800;font-display:swap;src:url(fonts/nunito-800.woff2) format('woff2')}
+@font-face{font-family:'Nunito';font-weight:900;font-display:swap;src:url(fonts/nunito-900.woff2) format('woff2')}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{margin:0;height:100%;overflow:hidden;touch-action:none;overscroll-behavior:none}
-body{font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;color:#fff;background:var(--bg);transition:background .4s}
+body{font-family:"Nunito",ui-rounded,"SF Pro Rounded",system-ui,sans-serif;font-weight:800;color:#fff;background:var(--bg);transition:background .4s}
 body.t-night{--bg:linear-gradient(170deg,#2a2f7a,#14163d 70%)}
 body.t-candy{--bg:linear-gradient(170deg,#ff8fc4,#8f5cff 75%)}
 body.t-ocean{--bg:linear-gradient(170deg,#25c4e0,#1747a0 75%)}
@@ -25,7 +28,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .round{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.14);font-size:22px;display:grid;place-items:center}
 .scorebox{text-align:center;line-height:1}
 #best{font-size:15px;opacity:.85;font-weight:700}
-#score{font-size:46px;font-weight:900;letter-spacing:1px;margin-top:4px;text-shadow:0 3px 0 rgba(0,0,0,.25)}
+#score{font-family:"Lilita One","Arial Rounded MT Bold",sans-serif;font-weight:400;font-size:50px;letter-spacing:1px;margin-top:4px;text-shadow:0 3px 0 rgba(0,0,0,.25)}
 #coins{min-width:44px;height:44px;padding:0 10px;border-radius:14px;background:rgba(255,255,255,.14);display:flex;align-items:center;gap:4px;font-weight:800;font-size:17px}
 #goalbar{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 84px);height:34px;display:flex;justify-content:center;align-items:center;gap:10px;font-weight:800;font-size:16px;pointer-events:none}
 #goalbar .pill{background:rgba(0,0,0,.22);border-radius:20px;padding:6px 14px;display:flex;align-items:center;gap:6px}
@@ -45,18 +48,43 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #stuck h3{margin:0 0 6px;font-size:24px}#stuck p{margin:0 0 14px;opacity:.85}
 .screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 20px);background:rgba(10,10,35,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:5;text-align:center}
 .screen.show{display:flex}
-#menu{background:var(--bg)}
-.logo{font-size:min(15vw,64px);font-weight:900;line-height:.95;letter-spacing:1px;margin-bottom:6px}
-.logo span{display:inline-block;text-shadow:0 5px 0 rgba(0,0,0,.25);animation:bob 2.4s ease-in-out infinite}
-@keyframes bob{50%{transform:translateY(-6px)}}
-.sub{opacity:.85;margin-bottom:26px;font-weight:700}
-.big{display:flex;align-items:center;gap:14px;width:min(340px,88vw);padding:14px 18px;margin:7px 0;border-radius:20px;background:#fff;color:#2a2060;font-size:21px;font-weight:900;text-align:left;box-shadow:0 6px 0 rgba(0,0,0,.22)}
-.big:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(0,0,0,.22)}
-.big .ic{font-size:30px}.big .tx{flex:1}.big .tx small{display:block;font-size:13px;font-weight:700;opacity:.6;margin-top:2px}
-.big.c1{background:#ffd23f}.big.c2{background:#3ddc84}.big.c3{background:#ff8fc4}
+/* ===== home screen (same family as Gobble Town's) ===== */
+#menu>*{flex-shrink:0}#menu>:first-child{margin-top:auto}#menu>:last-child{margin-bottom:auto}
+#menu{justify-content:flex-start;background:linear-gradient(180deg,rgba(16,20,56,.55) 0%,rgba(16,20,56,.05) 34%,rgba(16,20,56,.2) 60%,rgba(16,20,56,.7) 100%);backdrop-filter:none;-webkit-backdrop-filter:none;overflow:auto}
+#menu .mascot{width:132px;height:132px;margin-bottom:-18px;filter:drop-shadow(0 8px 10px rgba(10,16,40,.4));animation:mbob 2.4s ease-in-out infinite;z-index:1}
+#menu .mascot svg{width:100%;height:100%;display:block;transform-origin:50% 92%;animation:squish 1.6s ease-in-out infinite}
+#menu .pup{animation:look 5s ease-in-out infinite}
+@keyframes mbob{50%{transform:translateY(-7px) rotate(-3deg)}}
+@keyframes squish{0%,62%,100%{transform:scale(1,1)}70%{transform:scale(1.08,.86)}80%{transform:scale(.95,1.07)}90%{transform:scale(1.02,.98)}}
+@keyframes look{0%,40%,100%{transform:translate(0,0)}50%,80%{transform:translate(-5px,1px)}}
+.logo{margin:0;line-height:.86;font-family:"Lilita One","Arial Rounded MT Bold",sans-serif;font-weight:400;letter-spacing:1px;transform:rotate(-3deg);display:flex;flex-direction:column;align-items:center;position:relative;z-index:2}
+.logo .l1,.logo .l2 span{-webkit-text-stroke:.16em #1d2450;paint-order:stroke fill;text-shadow:0 .1em 0 #1d2450,0 12px 18px rgba(8,12,40,.45)}
+.logo .l1{font-size:min(84px,22vw);color:#ffd23f}
+.logo .l2{font-size:min(74px,19vw);margin-top:2px}
+.logo .l2 span{display:inline-block;animation:hop 2.6s ease-in-out infinite}
+@keyframes hop{0%,70%,100%{transform:translateY(0)}78%{transform:translateY(-9px)}86%{transform:translateY(0)}}
+.tag{margin:16px 0 2px;background:#1d2450;color:#fff;font-weight:800;font-size:14px;padding:7px 15px;border-radius:999px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.go{margin-top:18px;width:min(100%,340px);border:4px solid #1d2450;border-radius:22px;padding:12px 14px 14px;font-family:"Lilita One","Arial Rounded MT Bold",sans-serif;font-weight:400;font-size:36px;letter-spacing:2px;color:#fff;-webkit-text-stroke:2px #1d2450;paint-order:stroke fill;text-shadow:0 3px 0 #1d2450;background:linear-gradient(180deg,#5ff0a0 0%,#22c46e 55%,#12a35a 100%);box-shadow:inset 0 4px 0 rgba(255,255,255,.45),inset 0 -5px 0 rgba(0,0,0,.12),0 7px 0 #1d2450,0 14px 22px rgba(8,12,40,.4);position:relative;overflow:hidden;animation:gopulse 1.8s ease-in-out infinite}
+.go:after{content:'';position:absolute;top:-20%;left:-40%;width:30%;height:140%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:shine 2.8s ease-in-out infinite}
+.go:active{transform:translateY(5px);box-shadow:inset 0 4px 0 rgba(255,255,255,.45),0 2px 0 #1d2450}
+.go small{display:block;font-family:"Nunito",sans-serif;font-weight:900;font-size:13px;letter-spacing:.5px;-webkit-text-stroke:0;text-shadow:none;color:#0d4a2a;margin-top:-2px}
+@keyframes gopulse{50%{transform:scale(1.035)}}@keyframes shine{0%,55%{left:-40%}100%{left:130%}}
+.friends{position:relative;margin-top:16px;width:min(100%,340px);min-height:56px;border:4px solid #1d2450;border-radius:20px;padding:8px 14px;background:linear-gradient(180deg,#fff 0%,#eef3ff 100%);color:#1d2450;font-weight:900;font-size:21px;box-shadow:0 6px 0 #1d2450,0 12px 18px rgba(8,12,40,.3);display:flex;align-items:center;gap:12px;text-align:left}
+.friends+.friends{margin-top:14px}
+.friends:active{transform:translateY(4px);box-shadow:0 1px 0 #1d2450}
+.friends .ic{font-size:28px}.friends .tx{flex:1}.friends small{display:block;font-size:13px;opacity:.65;margin-top:1px}
+.friends.chal{background:linear-gradient(180deg,#ffe680 0%,#ffd23f 100%)}
+.xrow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:18px auto 2px;max-width:380px}
+.pill{display:inline-flex;align-items:center;gap:5px;background:#fff;border:3px solid #1d2450;border-radius:14px;padding:5px 12px;font-weight:900;font-size:16px;color:#1d2450;box-shadow:0 3px 0 #1d2450;min-height:42px}
+.pill:active{transform:translateY(3px);box-shadow:none}
+.how{color:#fff;font-weight:800;font-size:13px;margin-top:14px;opacity:.95;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+body.bgmode #hud,body.bgmode #goalbar,body.bgmode #powers,body.bgmode .screen{display:none!important}
 .row{display:flex;gap:10px;margin-top:18px}
-.btn{padding:13px 22px;border-radius:16px;background:#fff;color:#2a2060;font-weight:900;font-size:18px;box-shadow:0 5px 0 rgba(0,0,0,.22);margin:6px}
-.btn.y{background:#ffd23f}.btn.g{background:#3ddc84}.btn.ghost{background:rgba(255,255,255,.18);color:#fff}
+.btn{padding:12px 24px;border-radius:18px;background:#fff;color:#1d2450;font-weight:900;font-size:19px;border:4px solid #1d2450;box-shadow:0 5px 0 #1d2450;margin:7px;min-width:180px}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 #1d2450}
+h2,#over .num{font-family:"Lilita One","Arial Rounded MT Bold",sans-serif;font-weight:400;letter-spacing:1px;-webkit-text-stroke:.12em #1d2450;paint-order:stroke fill;text-shadow:0 .08em 0 #1d2450}
+body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
+.btn.y{background:#ffd23f}.btn.g{background:#3ddc84}.btn.ghost{background:rgba(255,255,255,.9);color:#1d2450}
 #over h2{font-size:38px;margin:0 0 4px}
 #over .num{font-size:64px;font-weight:900;margin:6px 0}
 #over .info{opacity:.9;font-weight:700;margin-bottom:16px;line-height:1.5}
@@ -90,16 +118,32 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 <div id="stuck"><h3>No room!</h3><p>Use a power-up to keep going.</p><button class="btn ghost" id="giveUp">End game</button></div>
 
 <div class="screen show" id="menu">
-  <div class="logo" id="logo"></div>
-  <div class="sub">Drop blocks. Clear lines. Party.</div>
-  <button class="big c1" data-go="classic"><span class="ic">🧱</span><span class="tx">Classic<small id="mClassic">Best 0</small></span></button>
-  <button class="big c2" data-go="adventure"><span class="ic">💎</span><span class="tx">Adventure<small id="mAdv">Level 1</small></span></button>
-  <button class="big c3" data-go="daily"><span class="ic">📅</span><span class="tx">Daily Puzzle<small id="mDaily">New today!</small></span></button>
-  <div class="row">
-    <button class="round" id="soundBtn" aria-label="Sound">🔊</button>
-    <button class="round" id="themeBtn" aria-label="Theme">🎨</button>
-    <button class="round" id="helpBtn" aria-label="How to play">❓</button>
+  <div class="mascot" aria-hidden="true"><svg viewBox="0 0 200 200">
+    <rect x="22" y="34" width="156" height="150" rx="34" fill="#c98a00"/>
+    <rect x="22" y="26" width="156" height="144" rx="34" fill="#ffd23f" stroke="#1d2450" stroke-width="8"/>
+    <rect x="46" y="40" width="108" height="20" rx="10" fill="#fff3b0" opacity=".85"/>
+    <g class="pup">
+      <ellipse cx="74" cy="92" rx="20" ry="23" fill="#fff" stroke="#1d2450" stroke-width="6"/><ellipse cx="126" cy="92" rx="20" ry="23" fill="#fff" stroke="#1d2450" stroke-width="6"/>
+      <circle cx="78" cy="96" r="9" fill="#1d2450"/><circle cx="130" cy="96" r="9" fill="#1d2450"/><circle cx="81" cy="92" r="3" fill="#fff"/><circle cx="133" cy="92" r="3" fill="#fff"/>
+    </g>
+    <path d="M50 64 L94 72" stroke="#1d2450" stroke-width="9" stroke-linecap="round"/><path d="M150 64 L106 72" stroke="#1d2450" stroke-width="9" stroke-linecap="round"/>
+    <path d="M62 124 Q100 168 138 124 Z" fill="#a3122a" stroke="#1d2450" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M76 128 L84 140 L92 129 L100 141 L108 129 L116 140 L124 128 Z" fill="#fff"/>
+    <ellipse cx="100" cy="148" rx="14" ry="7" fill="#ff7a9a"/>
+    <circle cx="48" cy="120" r="9" fill="#ff8a5c" opacity=".6"/><circle cx="152" cy="120" r="9" fill="#ff8a5c" opacity=".6"/>
+  </svg></div>
+  <h1 class="logo" aria-label="Block Party"><span class="l1">BLOCK</span><span class="l2" id="l2"></span></h1>
+  <div class="tag">Drop blocks. Clear lines. Beat your best!</div>
+  <button class="go" data-go="classic">PLAY!<small id="mClassic">Best 0</small></button>
+  <button class="friends" data-go="adventure"><span class="ic">💎</span><span class="tx">Adventure<small id="mAdv">Level 1</small></span></button>
+  <button class="friends chal" data-go="daily"><span class="ic">📅</span><span class="tx">Daily Puzzle<small id="mDaily">New today!</small></span></button>
+  <div class="xrow">
+    <div class="pill" aria-label="Coins">🪙 <b id="mCoins">0</b></div>
+    <button class="pill" id="soundBtn" aria-label="Sound">🔊</button>
+    <button class="pill" id="themeBtn">🎨 Theme</button>
+    <button class="pill" id="helpBtn">❓ How to play</button>
   </div>
+  <div class="how">Drag the blocks onto the board · fill a row or column to clear it</div>
 </div>
 
 <div class="screen" id="levels">
@@ -138,6 +182,6 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
   <button class="btn ghost" data-go="home">Home</button>
 </div>
 
-<script src="game.js?v=1"></script>
+<script src="game.js?v=2"></script>
 </body>
 </html>

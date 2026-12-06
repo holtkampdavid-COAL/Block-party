@@ -251,7 +251,7 @@ function tick(ts2) {
   fx.parts.forEach(q => { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 900 * dt; }); fx.parts = fx.parts.filter(q => q.t < q.life);
   fx.texts.forEach(t => t.t += dt); fx.texts = fx.texts.filter(t => t.t < t.life);
   fx.shake = Math.max(0, fx.shake - dt * 40);
-  draw();
+  if (BGMODE || document.body.classList.contains('home')) { demoTick(dt); drawDemo(); } else draw();
   requestAnimationFrame(tick);
 }
 function burst(x, y, col, n = 5, power = 1) {
@@ -259,6 +259,83 @@ function burst(x, y, col, n = 5, power = 1) {
   if (fx.parts.length > 600) fx.parts.splice(0, fx.parts.length - 600);
 }
 function floatText(text, x, y, col = '#fff', size = 30, life = 1) { fx.texts.push({ text, x, y, col, size, t: 0, life }); }
+
+
+// ---------- home screen background: a big board that plays itself while the camera drifts ----------
+const BGMODE = /[?&]bg=1/.test(location.search);
+const DN = 10;
+const dfits = (p, r, c) => p.cells.every(([dr, dc]) => r + dr < DN && c + dc < DN && !demo.b[r + dr][c + dc]);
+const demo = { b: Array.from({ length: DN }, () => Array(DN).fill(null)), drop: null, wait: .6, clears: [], parts: [], t: Math.random() * 100, wipe: 0 };
+(function seedDemo() { for (let i = 0; i < 30; i++) { const r = Math.random() * DN | 0, c = Math.random() * DN | 0; if (!demo.b[r][c] && demo.b[r].filter(Boolean).length < DN - 2) demo.b[r][c] = { k: Math.random() * PAL.length | 0 }; } })();
+function demoPick() {
+  const fill = demo.b.flat().filter(Boolean).length / (DN * DN);
+  let best = null;
+  for (let k = 0; k < 6; k++) {
+    const p = randPiece(fill);
+    for (let r = 0; r <= DN - p.h; r++) for (let c = 0; c <= DN - p.w; c++) {
+      if (!dfits(p, r, c)) continue;
+      const b = demo.b.map(row => row.slice()); for (const [dr, dc] of p.cells) b[r + dr][c + dc] = 1;
+      let lines = 0; for (let i = 0; i < DN; i++) { if (b[i].every(Boolean)) lines++; if (b.every(row => row[i])) lines++; }
+      let touch = 0; for (const [dr, dc] of p.cells) for (const [y, x] of [[r + dr + 1, c + dc], [r + dr - 1, c + dc], [r + dr, c + dc + 1], [r + dr, c + dc - 1]]) if (y < 0 || x < 0 || y >= DN || x >= DN || demo.b[y][x]) touch++;
+      const score = lines * 50 + touch + Math.random() * 6;
+      if (!best || score > best.score) best = { p, r, c, score };
+    }
+  }
+  return best;
+}
+function demoTick(dt) {
+  demo.t += dt;
+  demo.clears.forEach(f => f.t += dt); demo.clears = demo.clears.filter(f => f.t < f.delay + .35);
+  demo.parts.forEach(q => { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 9 * dt; }); demo.parts = demo.parts.filter(q => q.t < q.life);
+  if (demo.drop) {
+    demo.drop.t += dt;
+    if (demo.drop.t >= .32) {
+      const { p, r, c } = demo.drop; demo.drop = null;
+      for (const [dr, dc] of p.cells) demo.b[r + dr][c + dc] = { k: p.color };
+      const ids = new Set();
+      for (let i = 0; i < DN; i++) { if (demo.b[i].every(Boolean)) for (let x = 0; x < DN; x++) ids.add(i * DN + x); if (demo.b.every(row => row[i])) for (let y = 0; y < DN; y++) ids.add(y * DN + i); }
+      demoClear(ids, r + p.h / 2, c + p.w / 2);
+    }
+  } else if ((demo.wait -= dt) <= 0) {
+    const m = demoPick();
+    if (!m || demo.b.flat().filter(Boolean).length > 62) {
+      const ids = new Set(); for (let i = 0; i < DN * DN; i++) ids.add(i); demoClear(ids, 3.5, 3.5); demo.wait = 1.2;
+    } else { demo.drop = Object.assign(m, { t: 0 }); demo.wait = .45; }
+  }
+}
+function demoClear(ids, oy, ox) {
+  ids.forEach(id => {
+    const y = id / DN | 0, x = id % DN, b = demo.b[y][x]; if (!b) return;
+    demo.clears.push({ r: y, c: x, k: b.k, t: 0, delay: Math.hypot(x + .5 - ox, y + .5 - oy) * .04 });
+    for (let i = 0; i < 4; i++) { const a = Math.random() * 6.28, v = 1 + Math.random() * 2.5; demo.parts.push({ x: x + .5, y: y + .5, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, t: 0, life: .6 + Math.random() * .5, s: .08 + Math.random() * .1, col: PAL[b.k].c }); }
+    demo.b[y][x] = null;
+  });
+}
+function drawDemo() {
+  ctx.clearRect(0, 0, W, H);
+  const t = demo.t, th = THEMES[S.theme];
+  const span = Math.hypot(W, H) * (1.0 + .05 * Math.sin(t * .11)), cs = span / DN;
+  ctx.save();
+  ctx.translate(W / 2 + Math.sin(t * .09) * cs * .9, H / 2 + Math.cos(t * .07) * cs * .7);
+  ctx.rotate(-.2 + Math.sin(t * .05) * .07);
+  ctx.translate(-span / 2, -span / 2);
+  ctx.fillStyle = th.board; rr(-cs * .2, -cs * .2, span + cs * .4, span + cs * .4, cs * .4); ctx.fill();
+  for (let r = 0; r < DN; r++) for (let c = 0; c < DN; c++) {
+    ctx.fillStyle = th.cell; rr(c * cs + cs * .05, r * cs + cs * .05, cs * .9, cs * .9, cs * .18); ctx.fill();
+    const b = demo.b[r][c]; if (b) block(c * cs, r * cs, cs, b.k);
+  }
+  if (demo.drop) {
+    const { p, r, c } = demo.drop, k = Math.min(1, demo.drop.t / .32), e = 1 - (1 - k) * (1 - k);
+    for (const [dr, dc] of p.cells) block((c + dc) * cs, (r + dr) * cs - (1 - e) * cs * 2.2, cs, p.color, .35 + .65 * e);
+  }
+  for (const f of demo.clears) {
+    const k = Math.max(0, f.t - f.delay) / .35; if (k >= 1) continue;
+    const s = cs * (1 + k * .3), o = (cs - s) / 2; block(f.c * cs + o, f.r * cs + o, s, f.k, 1 - k);
+  }
+  for (const q of demo.parts) { ctx.globalAlpha = Math.max(0, 1 - q.t / q.life); ctx.fillStyle = q.col; const s = q.s * cs; ctx.fillRect(q.x * cs - s / 2, q.y * cs - s / 2, s, s); }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
 
 // ---------- sound ----------
 let AC = null;
@@ -431,7 +508,8 @@ cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) drag = null; });
 
 // ---------- UI ----------
-function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); }
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); document.body.classList.toggle('home', HOME.includes(id)); }
+const HOME = ['menu', 'levels', 'help'];
 function refresh() {
   $('coinN').textContent = S.coins;
   if (!G) return;
@@ -536,18 +614,18 @@ function menuText() {
   $('mAdv').textContent = 'Level ' + nextLevel() + ' · ' + S.adv.reduce((a, b) => a + (b || 0), 0) + ' ★';
   $('mDaily').textContent = S.daily.date === today() ? `Today's best ${S.daily.best} · 🔥 ${S.daily.streak}` : (S.daily.streak ? `New puzzle! 🔥 ${S.daily.streak} day streak` : 'New puzzle today!');
   $('soundBtn').textContent = S.sound ? '🔊' : '🔇';
-  $('coinN').textContent = S.coins;
+  $('coinN').textContent = S.coins; $('mCoins').textContent = S.coins;
 }
 $('soundBtn').onclick = () => { S.sound = !S.sound; persist(); menuText(); };
 $('themeBtn').onclick = () => { S.theme = THEME_ORDER[(THEME_ORDER.indexOf(S.theme) + 1) % THEME_ORDER.length]; applyTheme(); persist(); };
 $('helpBtn').onclick = () => show('help');
-function applyTheme() { document.body.className = 't-' + S.theme; }
+function applyTheme() { for (const t of THEME_ORDER) document.body.classList.toggle('t-' + t, t === S.theme); }
 (function logo() {
-  const cols = ['#ff4d5e', '#ff9f1c', '#ffd23f', '#3ddc84', '#22c7d6', '#3a86ff', '#8b5cf6', '#ff5fa2'];
-  $('logo').innerHTML = 'BLOCK<br>PARTY'.split(/(<br>)/).map(part => part === '<br>' ? part : [...part].map((ch, i) => `<span style="color:${cols[(i + (part === 'PARTY' ? 3 : 0)) % 8]};animation-delay:${i * .12}s">${ch}</span>`).join('')).join('');
+  const cols = ['#ff4d5e', '#ff9f1c', '#3ddc84', '#22c7d6', '#ff5fa2'];
+  $('l2').innerHTML = [...'PARTY'].map((ch, i) => `<span style="color:${cols[i]};animation-delay:${i * .12}s">${ch}</span>`).join('');
 })();
 addEventListener('resize', () => { layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
-applyTheme(); menuText(); layout(); requestAnimationFrame(tick);
+applyTheme(); menuText(); layout(); show('menu'); if (BGMODE) document.body.classList.add('bgmode'); requestAnimationFrame(tick);
 window.BP = { get G() { return G; }, place, newGame, fits, layout: () => ({ bx, by, cell, trayY, trayH, W }) };
