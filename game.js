@@ -98,7 +98,7 @@ for (const k in DEFAULTS.inv) if (S.inv[k] == null) S.inv[k] = DEFAULTS.inv[k];
 let syncT = 0;
 function persist(touch = true) { if (touch) S.t = Date.now(); LS.set(SAVE_KEY, JSON.stringify(S)); if (touch && Cloud.on) { clearTimeout(syncT); syncT = setTimeout(() => Cloud.sync(), 3000); } }
 const PRICE = { rotate: 25, bomb: 40, shuffle: 30, undo: 20, line: 45, color: 60, hammer: 15, egg: 35 };
-const AIM = { bomb: '🚒 Tap where to open the fire hydrant', line: '🏰 Tap a square: the bounce house clears its row and column', color: '🔥 Tap a block: the grill flares up every block that color', hammer: '🎯 Toss the beanbag! Hit the lit target for a bonus', egg: '🥚 Tap a column to toss the egg up it' };
+const AIM = { bomb: '🚒 Tap where to pop the fire hydrant', line: '🏰 Tap a square: the bounce house clears its row and column', color: '🔥 Tap a block: the grill flares up every block that color', hammer: '🎯 Toss the beanbag! Hit the lit target for a bonus', egg: '🥚 Tap a column to toss the egg up it' };
 const LINE = [0, 10, 30, 60, 100, 150, 210, 280, 360, 450, 550, 660, 780, 910, 1050, 1200, 1360];
 const LEVELS = 60, DAILY_SETS = 15, BLITZ_SECS = 90, BLITZ_MAX = 120;
 
@@ -458,6 +458,7 @@ function draw() {
     ctx.strokeText(t.text, t.x, t.y - k * 40); ctx.fillStyle = t.col; ctx.fillText(t.text, t.x, t.y - k * 40);
   }
   ctx.globalAlpha = 1;
+  drawAnim();
   if (G.mode === 'battle') drawBattle();
 }
 function tick(ts2) {
@@ -468,6 +469,7 @@ function tick(ts2) {
   fx.texts.forEach(t => t.t += dt); fx.texts = fx.texts.filter(t => t.t < t.life);
   fx.shake = Math.max(0, fx.shake - dt * 40);
   if (G && G.mode === 'battle') battleTick();
+  animTick(dt);
   if (G && G.mode === 'blitz' && !G.over && !G.stuck && !document.querySelector('.screen.show') && !$('intro').classList.contains('show')) {
     const before = Math.ceil(G.timeLeft); G.timeLeft -= dt;
     if (Math.ceil(G.timeLeft) !== before) { refresh(); if (G.timeLeft <= 5 && G.timeLeft > 0) tone(880, .06, 'square', .05); }
@@ -480,7 +482,7 @@ function burst(x, y, col, n = 5, power = 1) {
   for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = (120 + Math.random() * 260) * power; fx.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, t: 0, life: .5 + Math.random() * .4, s: 4 + Math.random() * 6, col }); }
   if (fx.parts.length > 600) fx.parts.splice(0, fx.parts.length - 600);
 }
-function floatText(text, x, y, col = '#fff', size = 30, life = 1) { fx.texts.push({ text, x, y, col, size, t: 0, life }); }
+function floatText(text, x, y, col = '#fff', size = 30, life = 1) { const m = Math.min(W / 2, text.length * size * .3 + 10); x = Math.max(m, Math.min(W - m, x)); fx.texts.push({ text, x, y, col, size, t: 0, life }); }
 
 
 // ---------- home screen background: a big board that plays itself while the camera drifts ----------
@@ -666,7 +668,7 @@ function checkStuck() {
   if (!G.stuck) { $('stuck').classList.remove('show'); return; }
   if (G.mode === 'battle') return battleOut();
   if (G.mode === 'puzzle') return setTimeout(() => finish(false), 700);
-  const canHelp = ['bomb', 'shuffle', 'undo', 'line', 'color', 'hammer', 'egg'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
+  const canHelp = ['bomb', 'hammer', 'undo'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
   if (canHelp) setTimeout(() => { if (G && G.stuck && !G.over) $('stuck').classList.add('show'); }, 450);
   else setTimeout(() => finish(false), 800);
 }
@@ -674,12 +676,12 @@ function addCoins(n, sound = true) { S.coins += n; G.coinsEarned += n; persist()
 
 // ---------- power-ups ----------
 function usePower(k) {
-  if (!G || G.over) return;
+  if (!G || G.over || fx.anim) return;
   if (powerMode === k) { powerMode = null; tip(''); refresh(); return; }
-  if (k === 'undo' && !G.undo) return tip('Nothing to undo yet');
+  if (k === 'undo' && !G.undo) return tip('No move to take back yet');
   if (!S.inv[k]) {
     if (S.coins < PRICE[k]) { SND.bad(); return tip(`Need 🪙${PRICE[k]} to buy`); }
-    S.coins -= PRICE[k]; S.inv[k]++; persist(); SND.coin(); tip(`Bought ${k} for 🪙${PRICE[k]}`);
+    S.coins -= PRICE[k]; S.inv[k]++; persist(); SND.coin(); tip(`Bought ${({ bomb: 'a fire hydrant', hammer: 'a cornhole bag', undo: 'a mulligan' })[k] || k} for 🪙${PRICE[k]}`);
   }
   if (AIM[k]) { powerMode = k; tip(AIM[k]); $('stuck').classList.remove('show'); if (k === 'hammer') { const f = []; G.board.forEach((row, y) => row.forEach((b, x) => { if (b && !b.lock) f.push(y * N + x); })); G.target = f.length ? f[Math.random() * f.length | 0] : -1; } }
   if (k === 'shuffle') {
@@ -690,7 +692,7 @@ function usePower(k) {
     G.rotFree = -1; SND.coin(); afterMove();
   }
   if (k === 'undo') {
-    S.inv.undo--; chal('power'); Object.assign(G, JSON.parse(G.undo)); G.undo = null; G.rotFree = -1; SND.pick(); afterMove();
+    S.inv.undo--; chal('power'); floatText('⛳ Mulligan!', W / 2, by + bs * .45, '#3ddc84', 34, 1); Object.assign(G, JSON.parse(G.undo)); G.undo = null; G.rotFree = -1; SND.pick(); afterMove();
   }
   persist(); refresh();
 }
@@ -733,14 +735,100 @@ function aimAt(r, c) {
   if (![...ids].some(id => { const b = G.board[id / N | 0][id % N]; return b && !b.lock; })) { SND.bad(); return tip(here && here.lock ? HAZ_TIP.lock : 'Nothing to clear there'); }
   S.inv[k]--; chal('power'); persist(); powerMode = null; tip('');
   G.undo = null;
+  if (k === 'bomb' || k === 'hammer') { fx.anim = { k, r, c, ids, hit, t: 0, fired: false, col: here ? here.k : 0 }; refresh(); return; }
+  aimClear(k, r, c, ids, hit);
+}
+// The moment the water or the beanbag lands: the blocks go away.
+function aimClear(k, r, c, ids, hit) {
   const cx = bx + (c + .5) * cell, cy = by + (r + .5) * cell;
   const gems = clearCells(ids, cx, cy, 0); G.gemsLeft -= gems;
-  if (k === 'bomb') { for (let i = 0; i < 4; i++) burst(cx, cy, i % 2 ? '#8fd3fe' : '#3a86ff', 14, 1.8); fx.shake = 18; (SND.splash || SND.bomb)(); buzz([40, 30, 60]); floatText('🚒 Hydrant open!', cx, cy, '#8fd3fe', 30, 1.1); }
+  if (k === 'bomb') { for (let i = 0; i < 4; i++) burst(cx, cy, i % 2 ? '#8fd3fe' : '#3a86ff', 14, 1.8); fx.shake = 14; buzz([40, 30, 60]); }
   if (k === 'line') { for (let j = 0; j < N; j++) { burst(bx + (j + .5) * cell, cy, '#ff5fa2', 3, 1.4); burst(cx, by + (j + .5) * cell, '#ffd23f', 3, 1.4); } fx.shake = 16; (SND.boing || SND.bomb)(); buzz([30, 20, 30]); floatText('🏰 Boing!', cx, cy, '#ff8fc4', 34, 1.1); }
   if (k === 'color') { for (const id of ids) burst(bx + (id % N + .5) * cell, by + ((id / N | 0) + .5) * cell, '#ff7a1c', 4, 1.1); floatText('🔥 Flare-up! ' + ids.size + ' gone!', W / 2, by + bs * .4, '#ff9f1c', 34, 1.2); fx.shake = 14; (SND.sizzle || SND.bomb)(); buzz([20, 20, 40]); }
-  if (k === 'hammer') { burst(cx, cy, hit ? '#ffd23f' : '#c9a36b', hit ? 26 : 12, 1.1); fx.shake = hit ? 14 : 6; (SND.thud || SND.place)(); buzz(25); if (hit) { floatText('🎯 CORNHOLE! +3🪙', cx, cy, '#ffd23f', 32, 1.3); addCoins(3, false); if (SND.cheer) SND.cheer(2); } }
+  if (k === 'hammer') { burst(cx, cy, hit ? '#ffd23f' : '#c9a36b', hit ? 26 : 12, 1.1); fx.shake = hit ? 14 : 6; buzz(25); if (hit) { floatText('🎯 CORNHOLE! +3🪙', cx, cy, '#ffd23f', 32, 1.3); addCoins(3, false); if (SND.cheer) SND.cheer(2); } else floatText('In the hole!', cx, cy, '#ffd23f', 28, 1); }
   if (k === 'egg') { for (let y = N - 1; y >= 0; y--) burst(bx + (c + .5) * cell, by + (y + .5) * cell, '#fff3c4', 2, .8); (SND.splat || SND.place)(); fx.shake = 8; buzz(20); floatText('🥚 Egg toss!', cx, by + bs * .85, '#fff3c4', 30, 1); }
   refresh(); afterMove();
+}
+// ---------- power-up animations ----------
+// Fire hydrant: it slides in beside the board, "POP THE FIRE HYDRANT!", the cap pops and water sprays the blocks away.
+// Cornhole: a hand tosses a beanbag, the block turns into a cornhole board, and the bag slides into the hole.
+const ANIM_LEN = { bomb: 1.75, hammer: 1.7 }, ANIM_HIT = { bomb: .95, hammer: 1.3 };
+function animTick(dt) {
+  const a = fx.anim; if (!a) return;
+  a.t += dt;
+  if (a.k === 'bomb' && !a.popped && a.t > .5) { a.popped = true; (SND.splash || SND.bomb)(); tone(520, .08, 'square', .07); }
+  if (a.k === 'bomb' && a.t > .55) { // spray
+    const [hx, hy] = hydrantXY(a), tx = bx + (a.c + .5) * cell, ty = by + (a.r + .5) * cell;
+    for (let i = 0; i < 3; i++) { const u = Math.random(), x = hx + (tx - hx) * u, y = hy + (ty - hy) * u - Math.sin(u * Math.PI) * cell * 1.6; fx.parts.push({ x, y, vx: (Math.random() - .5) * 60, vy: -40 + Math.random() * 60, t: 0, life: .35, s: 4 + Math.random() * 5, col: Math.random() < .5 ? '#8fd3fe' : '#d9f2ff' }); }
+  }
+  if (a.k === 'hammer' && !a.thrown && a.t > .45) { a.thrown = true; tone(300, .12, 'triangle', .06, 0, 1.6); }
+  if (a.k === 'hammer' && !a.landed && a.t > .95) { a.landed = true; (SND.thud || SND.place)(); }
+  if (!a.fired && a.t >= ANIM_HIT[a.k]) { a.fired = true; aimClear(a.k, a.r, a.c, a.ids, a.hit); }
+  if (a.t >= ANIM_LEN[a.k]) fx.anim = null;
+}
+function hydrantXY(a) { const fromLeft = a.c >= N / 2 ? true : false, ey = by + (a.r + .5) * cell; return [fromLeft ? Math.max(cell * .7, bx - cell * .1) : Math.min(W - cell * .7, bx + bs + cell * .1), ey]; }
+function drawHydrant(x, y, s, flip, capOff) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(flip ? -1 : 1, 1); ctx.lineWidth = s * .06; ctx.strokeStyle = '#1d2450'; ctx.lineJoin = 'round';
+  const R = (x0, y0, w, h, col) => { ctx.fillStyle = col; rr(x0, y0, w, h, s * .06); ctx.fill(); ctx.stroke(); };
+  R(-s * .32, s * .5, s * .64, s * .14, '#b5001f');           // base
+  R(-s * .24, -s * .2, s * .48, s * .72, '#e4002b');          // body
+  R(s * .2, -s * .08, s * .22, s * .2, '#e4002b');            // nozzle toward the board
+  R(-s * .4, s * .02, s * .18, s * .18, '#e4002b');
+  ctx.fillStyle = '#ff4b5c'; ctx.beginPath(); ctx.ellipse(0, -s * .2, s * .3, s * .2, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  if (!capOff) R(-s * .07, -s * .5, s * .14, s * .12, '#e4002b');
+  ctx.fillStyle = '#ff8a96'; rr(-s * .17, -s * .14, s * .08, s * .58, s * .04); ctx.fill();
+  ctx.restore();
+}
+function drawBag(x, y, s, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.fillStyle = '#e4002b'; ctx.strokeStyle = '#1d2450'; ctx.lineWidth = s * .08;
+  rr(-s / 2, -s / 2, s, s, s * .25); ctx.fill(); ctx.stroke();
+  ctx.setLineDash([s * .1, s * .08]); ctx.strokeStyle = '#ffd6dc'; ctx.lineWidth = s * .05; rr(-s * .34, -s * .34, s * .68, s * .68, s * .16); ctx.stroke(); ctx.restore();
+}
+function drawBoardBox(x, y, s, k) { // a little cornhole board where the block was
+  ctx.save(); ctx.translate(x + s / 2, y + s / 2); ctx.scale(k, k);
+  ctx.fillStyle = '#c98a4b'; ctx.strokeStyle = '#1d2450'; ctx.lineWidth = s * .06;
+  ctx.beginPath(); ctx.moveTo(-s * .34, -s * .44); ctx.lineTo(s * .34, -s * .44); ctx.lineTo(s * .46, s * .44); ctx.lineTo(-s * .46, s * .44); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#b3ddf2'; ctx.fillRect(-s * .4, s * .12, s * .8, s * .1);                // flag stripe
+  ctx.fillStyle = '#e4002b'; ctx.font = `${s * .18}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('✶', 0, s * .3);
+  ctx.fillStyle = '#2a1608'; ctx.beginPath(); ctx.arc(0, -s * .2, s * .13, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawAnim() {
+  const a = fx.anim; if (!a) return;
+  const t = a.t, tx = bx + (a.c + .5) * cell, ty = by + (a.r + .5) * cell, s = cell * 1.7;
+  ctx.save();
+  if (a.k === 'bomb') {
+    const [hx, hy] = hydrantXY(a), fromLeft = hx < tx, inK = Math.min(1, t / .4), outK = Math.max(0, (t - 1.4) / .35);
+    const off = (fromLeft ? -1 : 1) * (1 - inK * inK * (3 - 2 * inK) + outK) * (cell * 3);
+    if (t > .55 && t < 1.45) { // the water stream
+      const sx = hx + (fromLeft ? s * .3 : -s * .3), sy = hy - s * .02;
+      ctx.strokeStyle = 'rgba(143,211,254,.85)'; ctx.lineCap = 'round'; ctx.lineWidth = cell * .32;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo((sx + tx) / 2, Math.min(sy, ty) - cell * 1.6, tx, ty); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = cell * .1; ctx.setLineDash([cell * .2, cell * .25]); ctx.lineDashOffset = -t * cell * 6; ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(143,211,254,.55)'; ctx.beginPath(); ctx.arc(tx, ty, cell * (1.2 + .2 * Math.sin(t * 30)), 0, Math.PI * 2); ctx.fill();
+    }
+    drawHydrant(hx + off, hy, s, !fromLeft, t > .5);
+    if (t > .5 && t < 1) { const k2 = (t - .5) / .5; ctx.fillStyle = '#e4002b'; ctx.strokeStyle = '#1d2450'; ctx.lineWidth = 3; rr(hx + off - s * .07 + k2 * cell * (fromLeft ? -1 : 1), hy - s * .5 - k2 * cell * 2.4 + k2 * k2 * cell * 2, s * .14, s * .12, 4); ctx.fill(); ctx.stroke(); }
+    banner('POP THE FIRE HYDRANT!', t, 1.75, '#ff4b5c');
+  }
+  if (a.k === 'hammer') {
+    const hx0 = W / 2, hy0 = trayY + trayH * .7, up = Math.min(1, t / .35), throwK = Math.max(0, Math.min(1, (t - .45) / .5));
+    const handY = hy0 + (1 - up) * cell * 2 + (t > .45 ? Math.min(1, (t - .45) / .15) * -cell * .6 : 0) + Math.max(0, t - .8) * cell * 4;
+    ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - .9) * 3);
+    ctx.save(); ctx.translate(hx0, handY); ctx.rotate(t < .45 ? .4 : -.3); ctx.font = `${cell * 1.4}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('✋', 0, 0); ctx.restore();
+    ctx.globalAlpha = 1;
+    if (t > .55) drawBoardBox(tx - cell / 2, ty - cell / 2, cell, 1.5 * Math.min(1, (t - .55) / .2) * (t > 1.3 ? Math.max(0, 1 - (t - 1.3) / .25) : 1));
+    if (t < .45) drawBag(hx0, handY - cell * .5, cell * .62, 0);
+    else if (t < .95) { const u = throwK, x = hx0 + (tx - hx0) * u, y = (hy0 - cell * .5) + (ty + cell * .2 - hy0 + cell * .5) * u - Math.sin(u * Math.PI) * cell * 3; drawBag(x, y, cell * .62 * (1 - u * .2), u * 9); }
+    else if (t < 1.3) { const u = (t - .95) / .35; drawBag(tx, ty + cell * .25 - u * cell * .55, cell * .5 * (1 - u * .85), 0); } // slides into the hole
+    banner(a.hit ? 'CORNHOLE TOSS! 🎯' : 'CORNHOLE TOSS!', t, 1.7, '#ffd23f');
+  }
+  ctx.restore();
+}
+function banner(txt, t, len, col) {
+  const k = Math.min(1, t / .25), out = Math.max(0, (t - (len - .3)) / .3), y = by - cell * .2 + (1 - k) * -cell;
+  ctx.save(); ctx.globalAlpha = (1 - out); ctx.font = `${Math.min(34, W * .085)}px "Lilita One", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round'; ctx.lineWidth = 9; ctx.strokeStyle = '#1d2450'; ctx.strokeText(txt, W / 2, y); ctx.fillStyle = col; ctx.fillText(txt, W / 2, y); ctx.restore();
 }
 let tipT = 0;
 function tip(t) { const el = $('tip'); el.textContent = t; el.classList.toggle('show', !!t); clearTimeout(tipT); if (t) tipT = setTimeout(() => el.classList.remove('show'), 2200); }
@@ -755,7 +843,7 @@ function trayIndexAt(x, y) {
   return col === 0 ? 3 : col - 1;
 }
 cv.addEventListener('pointerdown', e => {
-  if (!G || G.over) return;
+  if (!G || G.over || fx.anim) return;
   if (G.mode === 'battle' && (performance.now() < G.start || !G.alive)) return;
   if (AC && AC.state === 'suspended') AC.resume();
   const x = e.clientX, y = e.clientY;
@@ -1053,20 +1141,20 @@ const CHALS = [
   { id: 'lines2', ev: 'lines', goal: 60, txt: 'Clear 60 lines', pay: { coins: 80 } },
   { id: 'combo', ev: 'combo', max: 1, goal: 4, txt: 'Reach a 4x combo', pay: { coins: 50 } },
   { id: 'multi', ev: 'multi', goal: 3, txt: 'Clear 2+ lines at once, 3 times', pay: { bomb: 1 } },
-  { id: 'same', ev: 'same', goal: 1, txt: 'Clear a line all one color 🌈', pay: { color: 1 } },
+  { id: 'same', ev: 'same', goal: 1, txt: 'Clear a line all one color 🌈', pay: { bomb: 1 } },
   { id: 'c1500', ev: 'classic', max: 1, goal: 1500, txt: 'Score 1,500 in one Classic game', pay: { coins: 60 } },
   { id: 'c3000', ev: 'classic', max: 1, goal: 3000, txt: 'Score 3,000 in one Classic game', pay: { coins: 100 } },
-  { id: 'blitz', ev: 'blitz', max: 1, goal: 800, txt: 'Score 800 beating the Streetlights', pay: { line: 1 } },
+  { id: 'blitz', ev: 'blitz', max: 1, goal: 800, txt: 'Score 800 beating the Streetlights', pay: { hammer: 2 } },
   { id: 'adv', ev: 'adv', goal: 2, txt: 'Beat 2 Adventure levels', pay: { coins: 50 } },
-  { id: 'daily', ev: 'daily', goal: 1, txt: "Play today's Daily puzzle", pay: { shuffle: 1 } },
+  { id: 'daily', ev: 'daily', goal: 1, txt: "Play today's Daily puzzle", pay: { undo: 2 } },
   { id: 'powers', ev: 'power', goal: 3, txt: 'Use 3 power-ups', pay: { coins: 40 } },
   { id: 'bombs', ev: 'saved', goal: 2, txt: 'Clear 2 rain clouds 🌧️', pay: { hammer: 2 } },
   { id: 'battle', ev: 'battle', goal: 1, txt: 'Play a Block Battle', pay: { coins: 60 } },
   { id: 'place', ev: 'place', goal: 80, txt: 'Place 80 blocks', pay: { undo: 2 } },
   { id: 'clear', ev: 'allclear', goal: 1, txt: 'Clear the whole board', pay: { coins: 120 } },
 ];
-const LOGIN_PAY = [{ coins: 20 }, { coins: 30 }, { hammer: 2 }, { coins: 50 }, { bomb: 1, line: 1 }, { coins: 80 }, { coins: 150, color: 1 }];
-const payText = pay => Object.entries(pay).map(([k, n]) => k === 'coins' ? '🪙' + n : n + ' ' + ({ bomb: '🚒', shuffle: '🍦', undo: '↩️', hammer: '🎯', line: '🏰', color: '🔥', egg: '🥚' })[k]).join(' + ');
+const LOGIN_PAY = [{ coins: 20 }, { coins: 30 }, { hammer: 2 }, { coins: 50 }, { bomb: 1, undo: 1 }, { coins: 80 }, { coins: 150, bomb: 1 }];
+const payText = pay => Object.entries(pay).map(([k, n]) => k === 'coins' ? '🪙' + n : n + ' ' + ({ bomb: '🚒', shuffle: '🍦', undo: '⛳', hammer: '🎯', line: '🏰', color: '🔥', egg: '🥚' })[k]).join(' + ');
 function givePay(pay) { for (const [k, n] of Object.entries(pay)) { if (k === 'coins') S.coins += n; else S.inv[k] = (S.inv[k] || 0) + n; } persist(); menuText(); refresh(); }
 function dayStr(off = 0) { const d = new Date(); d.setDate(d.getDate() + off); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function todayChals() {
@@ -1140,7 +1228,7 @@ function save() {
   if (G.mode === 'classic' && !G.over) LS.set(SAVE_KEY + '_classic', JSON.stringify(Object.assign({}, G, { undo: null })));
 }
 function startPlay() {
-  powerMode = null; drag = null; fx.clears = []; fx.parts = []; fx.texts = []; fx.pops = [];
+  powerMode = null; drag = null; fx.clears = []; fx.parts = []; fx.texts = []; fx.pops = []; fx.anim = null;
   show(null); $('stuck').classList.remove('show');
   document.body.classList.add('playing');
   document.body.classList.toggle('battle', G.mode === 'battle');
@@ -1312,7 +1400,7 @@ function buyItem(it) {
 $('helpBtn').onclick = () => show('help');
 function applyTheme() { for (const t of THEME_ORDER) document.body.classList.toggle('t-' + t, t === S.theme); }
 (function logo() {
-  const cols = ['#ff4d5e', '#ff9f1c', '#3ddc84', '#22c7d6', '#ff5fa2'];
+  const cols = ['#e4002b', '#ffffff', '#e4002b', '#ffffff', '#e4002b'];   // Chicago flag red and white
   $('l2').innerHTML = [...'PARTY'].map((ch, i) => `<span style="color:${cols[i]};animation-delay:${i * .12}s">${ch}</span>`).join('');
 })();
 addEventListener('resize', () => { layout(); });
