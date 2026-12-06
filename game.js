@@ -2,7 +2,7 @@
 /* Block Party: a phone-first block puzzle. No build step. */
 const N = 8;
 const $ = id => document.getElementById(id);
-const cv = $('cv'), ctx = cv.getContext('2d');
+const cv = $('cv'); let ctx = cv.getContext('2d');
 
 // ---------- colors ----------
 function mix(a, b, t) {
@@ -17,7 +17,25 @@ const THEMES = {
   candy: { board: 'rgba(70,20,110,.45)', cell: 'rgba(255,255,255,.13)' },
   ocean: { board: 'rgba(5,30,80,.5)', cell: 'rgba(255,255,255,.1)' },
   jungle: { board: 'rgba(5,40,25,.5)', cell: 'rgba(255,255,255,.1)' },
+  sunset: { board: 'rgba(80,20,40,.45)', cell: 'rgba(255,255,255,.12)' },
+  space: { board: 'rgba(0,0,0,.6)', cell: 'rgba(160,140,255,.1)' },
+  gold: { board: 'rgba(60,40,0,.5)', cell: 'rgba(255,230,150,.14)' },
 };
+// The shop: block styles and board colors, bought with the coins shared with Gobble Town.
+const SHOP = [
+  { id: 'classic', kind: 'skin', name: 'Classic', price: 0 },
+  { id: 'jelly', kind: 'skin', name: 'Jelly', price: 150 },
+  { id: 'pixel', kind: 'skin', name: 'Pixel', price: 200 },
+  { id: 'neon', kind: 'skin', name: 'Neon', price: 300 },
+  { id: 'gem', kind: 'skin', name: 'Jewel', price: 450 },
+  { id: 'night', kind: 'theme', name: 'Night', price: 0, bg: ['#2a2f7a', '#14163d'] },
+  { id: 'candy', kind: 'theme', name: 'Candy', price: 0, bg: ['#ff8fc4', '#8f5cff'] },
+  { id: 'ocean', kind: 'theme', name: 'Ocean', price: 0, bg: ['#25c4e0', '#1747a0'] },
+  { id: 'jungle', kind: 'theme', name: 'Jungle', price: 0, bg: ['#4cc36a', '#0f5a3c'] },
+  { id: 'sunset', kind: 'theme', name: 'Sunset', price: 120, bg: ['#ffb347', '#d6336c'] },
+  { id: 'space', kind: 'theme', name: 'Space', price: 250, bg: ['#3b1d6e', '#05050f'] },
+  { id: 'gold', kind: 'theme', name: 'Gold', price: 600, bg: ['#ffe27a', '#a86b00'] },
+];
 const THEME_ORDER = Object.keys(THEMES);
 
 // ---------- shapes ----------
@@ -56,7 +74,7 @@ const LS = { get(k) { try { return localStorage.getItem(k); } catch (e) { return
 const DEFAULTS = {
   best: 0, coins: 60, inv: { rotate: 2, bomb: 2, shuffle: 2, undo: 2, line: 1, color: 1, hammer: 2 }, sound: true, theme: 'night',
   adv: [], // stars per level (index 0 = level 1)
-  daily: { date: '', best: 0, streak: 0, last: '' }, games: 0, name: '', t: 0, blitzBest: 0,
+  daily: { date: '', best: 0, streak: 0, last: '' }, games: 0, name: '', t: 0, blitzBest: 0, skin: 'classic', owned: [], cb: null,
 };
 const S = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), JSON.parse(LS.get(SAVE_KEY) || '{}'));
 for (const k in DEFAULTS.inv) if (S.inv[k] == null) S.inv[k] = DEFAULTS.inv[k];
@@ -220,12 +238,37 @@ function layout() {
 
 // ---------- drawing ----------
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
-function block(x, y, s, k, alpha = 1, gem = false) {
+function block(x, y, s, k, alpha = 1, gem = false, skin = S.skin) {
   const P = PAL[k]; ctx.globalAlpha = alpha;
   const i = s * .045; x += i; y += i; s -= i * 2; const r = s * .2;
-  ctx.fillStyle = P.d; rr(x, y, s, s, r); ctx.fill();
-  ctx.fillStyle = P.c; rr(x, y, s, s * .88, r); ctx.fill();
-  ctx.fillStyle = P.l; ctx.globalAlpha = alpha * .7; rr(x + s * .14, y + s * .09, s * .72, s * .17, s * .09); ctx.fill();
+  if (skin === 'jelly') {
+    ctx.fillStyle = P.d; rr(x, y, s, s, s * .36); ctx.fill();
+    ctx.fillStyle = P.c; rr(x + s * .04, y + s * .02, s * .92, s * .86, s * .34); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.globalAlpha = alpha * .55; ctx.beginPath(); ctx.ellipse(x + s * .34, y + s * .28, s * .17, s * .1, -.5, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = alpha * .8; ctx.beginPath(); ctx.arc(x + s * .66, y + s * .24, s * .05, 0, Math.PI * 2); ctx.fill();
+  } else if (skin === 'pixel') {
+    const b = s * .14;
+    ctx.fillStyle = P.c; ctx.fillRect(x, y, s, s);
+    ctx.fillStyle = P.l; ctx.fillRect(x, y, s, b); ctx.fillRect(x, y, b, s);
+    ctx.fillStyle = P.d; ctx.fillRect(x, y + s - b, s, b); ctx.fillRect(x + s - b, y, b, s);
+    ctx.fillStyle = '#fff'; ctx.globalAlpha = alpha * .7; ctx.fillRect(x + b, y + b, b, b);
+  } else if (skin === 'neon') {
+    ctx.fillStyle = 'rgba(10,10,30,.85)'; rr(x, y, s, s, r); ctx.fill();
+    ctx.strokeStyle = P.c; ctx.globalAlpha = alpha * .35; ctx.lineWidth = s * .2; rr(x + s * .1, y + s * .1, s * .8, s * .8, r * .8); ctx.stroke();
+    ctx.globalAlpha = alpha; ctx.lineWidth = Math.max(2, s * .07); ctx.strokeStyle = P.l; rr(x + s * .1, y + s * .1, s * .8, s * .8, r * .8); ctx.stroke();
+  } else if (skin === 'gem') {
+    const m = s * .24, cx = x + s / 2, cy = y + s / 2;
+    ctx.fillStyle = P.c; rr(x, y, s, s, s * .12); ctx.fill();
+    const tri = (a, b, c, col, al) => { ctx.fillStyle = col; ctx.globalAlpha = alpha * al; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...c); ctx.closePath(); ctx.fill(); };
+    tri([x, y], [x + s, y], [cx, cy], P.l, .75); tri([x, y + s], [x + s, y + s], [cx, cy], P.d, .8);
+    tri([x, y], [x, y + s], [cx, cy], P.l, .3);
+    ctx.globalAlpha = alpha; ctx.fillStyle = P.c; ctx.fillRect(x + m, y + m, s - m * 2, s - m * 2);
+    ctx.fillStyle = '#fff'; ctx.globalAlpha = alpha * .6; ctx.fillRect(x + m, y + m, (s - m * 2) * .45, s * .07);
+  } else {
+    ctx.fillStyle = P.d; rr(x, y, s, s, r); ctx.fill();
+    ctx.fillStyle = P.c; rr(x, y, s, s * .88, r); ctx.fill();
+    ctx.fillStyle = P.l; ctx.globalAlpha = alpha * .7; rr(x + s * .14, y + s * .09, s * .72, s * .17, s * .09); ctx.fill();
+  }
   ctx.globalAlpha = alpha;
   if (gem) {
     const cx = x + s / 2, cy = y + s * .47, g = s * .26;
@@ -666,9 +709,11 @@ const Cloud = {
   async sync() {
     if (!this.on) return;
     try {
-      const j = await this.call('POST', 'bp/sync', { save: S });
-      const keep = { sound: S.sound, theme: S.theme, name: S.name };
-      Object.assign(S, j.save, keep); persist(false);
+      const sent = S.coins, j = await this.call('POST', 'bp/sync', { save: S });
+      const keep = { sound: S.sound, theme: S.theme, name: S.name }, extra = S.coins - sent;
+      Object.assign(S, j.save, keep);
+      if (typeof j.save.coins === 'number') { S.cb = j.save.coins; S.coins = j.save.coins + extra; }
+      persist(false);
       if (j.player) this.player = Object.assign(this.player || {}, j.player);
       menuText(); if (G) refresh();
     } catch (e) { }
@@ -949,7 +994,7 @@ function checkLogin() {
 
 // ---------- UI ----------
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); document.body.classList.toggle('home', HOME.includes(id)); }
-const HOME = ['menu', 'levels', 'help', 'who', 'lead', 'mp', 'chal', 'login'];
+const HOME = ['menu', 'levels', 'help', 'who', 'lead', 'mp', 'chal', 'login', 'shop'];
 function refresh() {
   $('coinN').textContent = S.coins;
   if (!G) return;
@@ -1085,7 +1130,42 @@ function menuText() {
   $('coinN').textContent = S.coins; $('mCoins').textContent = S.coins;
 }
 $('soundBtn').onclick = () => { S.sound = !S.sound; persist(); menuText(); };
-$('themeBtn').onclick = () => { S.theme = THEME_ORDER[(THEME_ORDER.indexOf(S.theme) + 1) % THEME_ORDER.length]; applyTheme(); persist(); };
+$('themeBtn').onclick = () => openShop();
+$('coinPill').onclick = () => openShop();
+const owns = it => !it.price || (S.owned || []).includes(it.id);
+function openShop() {
+  const using = it => it.kind === 'skin' ? (S.skin || 'classic') === it.id : S.theme === it.id;
+  for (const kind of ['skin', 'theme']) {
+    const box = $(kind === 'skin' ? 'shopSkins' : 'shopThemes'); box.innerHTML = '';
+    for (const it of SHOP.filter(x => x.kind === kind)) {
+      const el = document.createElement('button'); el.className = 'it' + (using(it) ? ' on' : '');
+      el.innerHTML = `<canvas width="120" height="84"></canvas><b>${it.name}</b><span>${using(it) ? '✓ Using' : owns(it) ? 'Use' : '🪙 ' + it.price}</span>`;
+      if (it.bg) el.querySelector('canvas').style.background = `linear-gradient(160deg,${it.bg[0]},${it.bg[1]})`;
+      previewItem(el.querySelector('canvas'), it);
+      el.onclick = () => buyItem(it);
+      box.appendChild(el);
+    }
+  }
+  $('shopCoins').textContent = S.coins;
+  show('shop');
+}
+function previewItem(cv2, it) {
+  const c2 = cv2.getContext('2d'), keep = ctx; ctx = c2;
+  const s = 30, ox = (120 - s * 3) / 2, oy = (84 - s * 2) / 2;
+  [[0, 0, 0], [0, 1, 2], [0, 2, 3], [1, 0, 5], [1, 1, 6], [1, 2, 7]].forEach(([r, c, k]) => {
+    if (it.kind === 'theme') { c2.fillStyle = THEMES[it.id].cell; rr(ox + c * s + 2, oy + r * s + 2, s - 4, s - 4, 6); c2.fill(); if ((r + c) % 2) block(ox + c * s, oy + r * s, s, k); }
+    else block(ox + c * s, oy + r * s, s, k, 1, false, it.id);
+  });
+  ctx = keep;
+}
+function buyItem(it) {
+  if (!owns(it)) {
+    if (S.coins < it.price) { SND.bad(); return tip(`Need 🪙${it.price - S.coins} more`); }
+    S.coins -= it.price; S.owned = (S.owned || []).concat(it.id); SND.coin(); confetti();
+  }
+  if (it.kind === 'skin') S.skin = it.id; else { S.theme = it.id; applyTheme(); }
+  persist(); menuText(); openShop();
+}
 $('helpBtn').onclick = () => show('help');
 function applyTheme() { for (const t of THEME_ORDER) document.body.classList.toggle('t-' + t, t === S.theme); }
 (function logo() {
