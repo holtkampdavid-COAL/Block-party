@@ -60,21 +60,20 @@
     }
   }
 
-  function skyline(c, w, h, t) {
+  function lakefront(c, w, h, s) {
     const horizon = h * .68;
-    const s = Math.min(w / 390, h / 655) * lerp(1, 1.12, ease(between(t, 0, 3)));
     gradient(c, w, h, [[0, '#362f65'], [.35, '#9377a8'], [.67, '#ffad84'], [.83, '#ffd68e']]);
     oval(c, w * .67, horizon - 65 * s, 98 * s, 98 * s, 'rgba(255,226,160,.18)');
     oval(c, w * .67, horizon - 65 * s, 74 * s, 74 * s, '#ffda94');
     for (let i = 0; i < 5; i++) {
-      const x = w * ((i * .31 + .12) % 1) + t * s * 3;
+      const x = w * ((i * .31 + .12) % 1);
       const y = h * (.27 + (i * .071) % .29);
       oval(c, x, y, (35 + i * 12) * s, 5 * s, 'rgba(255,217,188,.39)');
       oval(c, x + 26 * s, y + 9 * s, (35 + i * 5) * s, 2 * s, 'rgba(255,217,188,.3)');
     }
 
     c.save();
-    c.translate(w / 2 - t * s * 5, horizon);
+    c.translate(w / 2, horizon);
     c.scale(s, s);
     for (const { x, w: bw, h: bh, color } of buildings) {
       c.fillStyle = color;
@@ -127,9 +126,8 @@
     c.translate(0, horizon + 3);
     gradient(c, w, h - horizon, [[0, '#447a99'], [.5, '#395d82'], [1, '#293d67']]);
     for (const [x, y, a] of flecks) {
-      const dx = (x * w + t * (8 + a * 15)) % w;
       c.fillStyle = a > .6 ? 'rgba(255,208,150,.35)' : 'rgba(157,219,229,.26)';
-      c.fillRect(dx, y * (h - horizon), (5 + a * a * 32) * s, Math.max(1, s * 1.6));
+      c.fillRect(x * w, y * (h - horizon), (5 + a * a * 32) * s, Math.max(1, s * 1.6));
     }
     c.restore();
 
@@ -142,6 +140,13 @@
       oval(c, x, y, 17 * s, 6 * s, '#6b7085');
       oval(c, x - 4 * s, y - 2 * s, 9 * s, 2 * s, '#9290a2');
     }
+  }
+
+  function skyline(c, w, h, t, backdrop) {
+    const s = Math.min(w / 390, h / 655);
+    const push = lerp(1, 1.12, ease(between(t, 0, 3)));
+    const left = (w - w * push) * .66;
+    c.drawImage(backdrop, left, (h - h * push) * .68, w * push, h * push);
     elevatedTrain(c, w, h * .785, s, between(t, 1.9, 3.45));
     c.save();
     c.globalAlpha = (1 - ease(between(t, 2.65, 3.16))) * ease(between(t, 0, .38));
@@ -308,15 +313,9 @@
     oval(c, x - 7 * s, y - 6 * s, 5 * s, 6 * s, '#91ab77');
   }
 
-  function street(c, w, h, t, reduced, reveal) {
-    const s = Math.max(.38, Math.min(w / 395, h / 720, 1.55));
-    const streetWidth = Math.min(w * .57, 360 * s);
-    const length = Math.min(streetWidth * .69, 171 * s);
-    const road = lerp(streetWidth, Math.max(streetWidth, bs + 14), reduced ? 0 : reveal);
+  function neighborhood(c, w, h, s, road, top, bottom, cross) {
     const left = (w - road) / 2, right = left + road;
-    const top = Math.max(42 * s, Math.min(h * .175, by - 11 - length * .21));
-    const bottom = Math.min(h - 34 * s, Math.max(h * .82, by + bs + 11 + length * .21));
-    const cross = 49 * s, curb = 10 * s;
+    const curb = 10 * s;
     gradient(c, w, h, [[0, '#557b74'], [.55, '#88a688'], [1, '#567980']]);
     c.fillStyle = '#c9b4a1';
     c.fillRect(left - curb, 0, road + 2 * curb, h);
@@ -365,7 +364,20 @@
         bungalow(c, w - x, y, s, -1, houses[(i + 3) % 4], roofs[i % 4]);
       }
     }
+  }
 
+  function street(c, w, h, t, reduced, reveal, backdrop) {
+    const s = Math.max(.38, Math.min(w / 395, h / 720, 1.55));
+    const streetWidth = Math.min(w * .57, 360 * s);
+    const length = Math.min(streetWidth * .69, 171 * s);
+    const road = lerp(streetWidth, Math.max(streetWidth, bs + 14), reduced ? 0 : reveal);
+    const left = (w - road) / 2, right = left + road;
+    const top = Math.max(42 * s, Math.min(h * .175, by - 11 - length * .21));
+    const bottom = Math.min(h - 34 * s, Math.max(h * .82, by + bs + 11 + length * .21));
+    const cross = 49 * s;
+    const background = backdrop('street', art => neighborhood(art, w, h, s, streetWidth, top, bottom, cross));
+    const widened = w * (road / streetWidth);
+    c.drawImage(background, (w - widened) / 2, 0, widened, h);
     const parked = reduced ? 1 : ease(between(t, .08, 1.37));
     const second = reduced ? 1 : ease(between(t, .28, 1.57));
     car(c, lerp(-length * .62, w / 2, parked), top - Math.sin(parked * Math.PI) * cross * .68,
@@ -421,7 +433,19 @@
     $('permAld').textContent = 'Ald. ' + ALDERS[ward];
     $('permDate').textContent = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
     let frameId = 0, done = false, trainHeard = false, stamped = false, parked = false;
-    let width = 0, height = 0;
+    let width = 0, height = 0, pixelRatio = 1, backdropName = '';
+    const scenery = document.createElement('canvas');
+    function backdrop(name, paint) {
+      if (backdropName !== name) {
+        const art = scenery.getContext('2d', { alpha: false });
+        art.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        art.lineCap = 'round';
+        art.lineJoin = 'round';
+        paint(art);
+        backdropName = name;
+      }
+      return scenery;
+    }
     const started = performance.now();
     box.className = 'show';
     skip.focus({ preventScroll: true });
@@ -431,7 +455,11 @@
       done = true;
       cancelAnimationFrame(frameId);
       box.classList.add('out');
-      setTimeout(() => { box.className = ''; }, reduced ? 160 : 430);
+      setTimeout(() => {
+        box.className = '';
+        canvas.width = scenery.width = 0;
+        canvas.height = scenery.height = 0;
+      }, reduced ? 160 : 430);
       then?.();
     }
 
@@ -443,34 +471,41 @@
       if (width !== innerWidth || height !== innerHeight) {
         width = innerWidth;
         height = innerHeight;
-        const pixelRatio = Math.min(devicePixelRatio || 1, 2);
-        canvas.width = width * pixelRatio;
-        canvas.height = height * pixelRatio;
+        const budget = Math.sqrt(1_100_000 / (width * height));
+        pixelRatio = Math.min(devicePixelRatio || 1, 2, Math.max(1, budget));
+        canvas.width = scenery.width = Math.ceil(width * pixelRatio);
+        canvas.height = scenery.height = Math.ceil(height * pixelRatio);
+        backdropName = '';
         c.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
         c.lineJoin = 'round';
         c.lineCap = 'round';
       }
-      c.clearRect(0, 0, width, height);
+      const transition = reduced ? 0 :
+        Math.max(0, 1 - Math.min(Math.abs(t - PERMIT), Math.abs(t - STREET)) / .19);
+      const stillDesk = t >= PERMIT && t < STREET && transition === 0 && backdropName === 'desk-still';
+      if (!stillDesk) c.clearRect(0, 0, canvas.width / pixelRatio, canvas.height / pixelRatio);
       if (t < PERMIT) {
-        skyline(c, width, height, reduced ? 1.1 : t);
+        const city = backdrop('city', art => lakefront(art, width, height, Math.min(width / 390, height / 655)));
+        skyline(c, width, height, reduced ? 1.1 : t, city);
         if (!trainHeard && t >= 1.96) { trainHeard = true; noise(.82, .13, 360, 0, .6); }
       } else if (t < STREET) {
-        desk(c, width, height);
+        if (!stillDesk) {
+          desk(c, width, height);
+          backdropName = transition === 0 ? 'desk-still' : '';
+        }
         if (!stamped && t >= STAMP) { stamped = true; SND.stamp(); buzz(40); }
       } else {
         const streetTime = t - STREET;
         const reveal = ease(between(t, STREET + 2.42, END - .08));
-        street(c, width, height, streetTime, reduced, reveal);
+        box.classList.toggle('revealing', reveal > 0);
+        street(c, width, height, streetTime, reduced, reveal, backdrop);
         if (!parked && streetTime >= 1.55) { parked = true; SND.honk(); }
         revealBoard(c, reveal);
       }
 
-      if (!reduced) {
-        const transition = Math.max(0, 1 - Math.min(Math.abs(t - PERMIT), Math.abs(t - STREET)) / .19);
-        if (transition > 0) {
-          c.fillStyle = 'rgba(37,39,67,' + transition + ')';
-          c.fillRect(0, 0, width, height);
-        }
+      if (transition > 0) {
+        c.fillStyle = 'rgba(37,39,67,' + transition + ')';
+        c.fillRect(0, 0, width, height);
       }
       box.classList.toggle('perm', t >= PERMIT && t < STREET - .15);
       box.classList.toggle('sign', t >= SIGN && t < STREET);
