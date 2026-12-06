@@ -51,12 +51,14 @@ let rnd = Math.random;
 // ---------- save ----------
 const SAVE_KEY = 'blockparty';
 const LS = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }, del(k) { try { localStorage.removeItem(k); } catch (e) { } } };
-const S = Object.assign({
+const DEFAULTS = {
   best: 0, coins: 60, inv: { rotate: 2, bomb: 2, shuffle: 2, undo: 2 }, sound: true, theme: 'night',
   adv: [], // stars per level (index 0 = level 1)
-  daily: { date: '', best: 0, streak: 0, last: '' }, games: 0,
-}, JSON.parse(LS.get(SAVE_KEY) || '{}'));
-const persist = () => LS.set(SAVE_KEY, JSON.stringify(S));
+  daily: { date: '', best: 0, streak: 0, last: '' }, games: 0, name: '', t: 0,
+};
+const S = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), JSON.parse(LS.get(SAVE_KEY) || '{}'));
+let syncT = 0;
+function persist(touch = true) { if (touch) S.t = Date.now(); LS.set(SAVE_KEY, JSON.stringify(S)); if (touch && Cloud.on) { clearTimeout(syncT); syncT = setTimeout(() => Cloud.sync(), 3000); } }
 const PRICE = { rotate: 25, bomb: 40, shuffle: 30, undo: 20 };
 const LINE = [0, 10, 30, 60, 100, 150, 210, 280, 360, 450, 550, 660, 780, 910, 1050, 1200, 1360];
 const LEVELS = 60, DAILY_SETS = 15;
@@ -507,9 +509,117 @@ const endDrag = e => {
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) drag = null; });
 
+
+// ---------- players, saves and leaderboards ----------
+// On davidsbrainrotgames.com the game talks to the shared player server (the same one Gobble Town uses), so a
+// name + PIN is the same player in every game. Anywhere else (a preview) it just keeps a name on this phone.
+const Cloud = {
+  on: false, player: null, ready: null,
+  async call(method, path, body) {
+    const r = await fetch('api/' + path, { method, cache: 'no-store', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || 'The game server had a problem. Try again.'); e.status = r.status; e.data = j; throw e; }
+    return j;
+  },
+  start() {
+    return this.ready = (async () => {
+      try {
+        const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 4000);
+        const r = await fetch('api/health', { cache: 'no-store', signal: ctl.signal }); clearTimeout(tm);
+        const j = r.ok ? await r.json() : null; if (!j || j.server !== 'gobbletown') return;
+        this.player = await this.call('POST', 'hello', {}); this.on = true;
+        await this.sync();
+      } catch (e) { this.on = false; }
+      menuText();
+    })();
+  },
+  async sync() {
+    if (!this.on) return;
+    try {
+      const j = await this.call('POST', 'bp/sync', { save: S });
+      const keep = { sound: S.sound, theme: S.theme, name: S.name };
+      Object.assign(S, j.save, keep); persist(false);
+      if (j.player) this.player = Object.assign(this.player || {}, j.player);
+      menuText(); if (G) refresh();
+    } catch (e) { }
+  },
+  score(s) { if (this.on) return this.call('POST', 'bp/score', s).then(() => this.call('GET', 'bp/top?day=' + today())).catch(() => null); return Promise.resolve(null); },
+};
+const myName = () => Cloud.on ? (Cloud.player && Cloud.player.claimed) || '' : S.name || '';
+const needName = () => !myName();
+let afterWho = null;
+function openWho(then) {
+  afterWho = then || null;
+  $('whoName').value = myName(); $('whoPin').value = ''; $('whoMsg').textContent = ''; $('whoMsg').className = 'msg';
+  $('whoBack').style.display = '';
+  show('who'); setTimeout(() => { try { $('whoName').focus(); } catch (e) { } }, 50);
+}
+const cleanName = v => String(v || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12);
+function whoMsg(t, ok) { $('whoMsg').textContent = t; $('whoMsg').className = 'msg' + (ok ? ' ok' : ''); }
+function freshSave() { const keep = { sound: S.sound, theme: S.theme }; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, JSON.parse(JSON.stringify(DEFAULTS)), keep, { t: 1 }); LS.del(SAVE_KEY + '_classic'); persist(false); }
+$('whoForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = cleanName($('whoName').value), pin = $('whoPin').value.trim();
+  if (name.length < 2) return whoMsg('Type your name (at least 2 letters).');
+  if (!Cloud.on) { S.name = name; persist(); return whoDone(); }
+  const btn = $('whoGo'); btn.disabled = true; whoMsg('…', true);
+  try {
+    const cur = Cloud.player && Cloud.player.claimed;
+    let r = null;
+    try { r = await Cloud.call('POST', 'name', { name, check: true }); }
+    catch (err) {
+      if (err.status !== 409 || !err.data.taken) throw err;
+      if (!err.data.hasPin) return whoMsg(err.message);
+      if (!/^\d{4}$/.test(pin)) return whoMsg(err.data.name + ' is taken. If that’s you, type your PIN.');
+      await Cloud.call('POST', 'restore', { name, pin, profile: {} });      // the same player as in Gobble Town
+      freshSave();
+      Cloud.player = await Cloud.call('POST', 'hello', {}); await Cloud.sync();
+      return whoDone('Welcome back, ' + err.data.name + '!');
+    }
+    if (r.status === 'mine' && r.mineHasPin) return whoDone();
+    if (!/^\d{4}$/.test(pin)) return whoMsg('Now pick a 4-number PIN, so you can be ' + name + ' on other phones and games.');
+    if (cur && cur.toLowerCase() !== name.toLowerCase()) {   // someone else on this phone: a new player for them
+      freshSave(); Cloud.player = await Cloud.call('POST', 'hello', { fresh: true });
+    }
+    await Cloud.call('POST', 'name', { name, pin });
+    Cloud.player = await Cloud.call('POST', 'hello', {}); await Cloud.sync();
+    whoDone();
+  } catch (err) { whoMsg(err.message || 'Something went wrong. Try again.'); }
+  finally { btn.disabled = false; }
+};
+function whoDone(hello) {
+  menuText();
+  if (hello) tip(hello);
+  const then = afterWho; afterWho = null;
+  if (then) then(); else show('menu');
+}
+$('whoBack').onclick = () => { afterWho = null; show('menu'); };
+$('meBtn').onclick = () => openWho();
+
+// leaderboard
+let leadTab = 'classic', leadData = null;
+async function openLead() {
+  show('lead'); renderLead();
+  if (!Cloud.on) return;
+  try { leadData = await Cloud.call('GET', 'bp/top?day=' + today()); renderLead(); } catch (e) { $('leadList').innerHTML = '<div class="empty">Couldn’t load the leaderboard. Try again in a bit.</div>'; }
+}
+function renderLead() {
+  document.querySelectorAll('#leadTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === leadTab));
+  const el = $('leadList'), you = $('leadYou');
+  if (!Cloud.on) { el.innerHTML = '<div class="empty">The leaderboard is on<br><b>blockparty.davidsbrainrotgames.com</b></div>'; you.textContent = ''; return; }
+  if (!leadData) { el.innerHTML = '<div class="empty">Loading…</div>'; you.textContent = ''; return; }
+  const b = leadData[leadTab], unit = leadTab === 'stars' ? ' ⭐' : '';
+  const medal = i => ['🥇', '🥈', '🥉'][i] || (i + 1);
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  el.innerHTML = b.list.length ? b.list.map((r, i) => `<div class="r${r.you ? ' you' : ''}"><i>${medal(i)}</i><b>${esc(r.name)}</b><span>${r.score.toLocaleString()}${unit}</span></div>`).join('')
+    : `<div class="empty">${leadTab === 'daily' ? 'Nobody has played today’s puzzle yet.<br>Be the first!' : 'No scores yet. Be the first!'}</div>`;
+  you.textContent = b.you ? `You're #${b.you.rank} with ${b.you.score.toLocaleString()}${unit}` : (myName() ? 'Play to get on the board!' : '');
+}
+document.querySelectorAll('#leadTabs button').forEach(b => b.onclick = () => { leadTab = b.dataset.t; renderLead(); });
+
 // ---------- UI ----------
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); document.body.classList.toggle('home', HOME.includes(id)); }
-const HOME = ['menu', 'levels', 'help'];
+const HOME = ['menu', 'levels', 'help', 'who', 'lead'];
 function refresh() {
   $('coinN').textContent = S.coins;
   if (!G) return;
@@ -570,6 +680,11 @@ function finish(win) {
     if (nb) confetti();
   }
   S.games++; persist();
+  const sent = G.mode === 'classic' ? { mode: 'classic', score: G.score } : G.mode === 'daily' ? { mode: 'daily', score: G.score, day: today() } : win ? { mode: 'adventure', score: G.score, level: G.level } : null;
+  if (sent) Cloud.score(sent).then(top => setTimeout(() => {
+    const b = top && top[sent.mode === 'adventure' ? 'stars' : sent.mode];
+    if (b && b.you && $('over').classList.contains('show')) $('oInfo').innerHTML += `<br>🏆 You're <b>#${b.you.rank}</b> on the ${sent.mode === 'daily' ? 'today' : sent.mode === 'adventure' ? 'stars' : 'Classic'} leaderboard`;
+  }, 1000));
   if (!win) SND.over();
   $('oTitle').innerHTML = title; $('oScore').textContent = G.score; $('oInfo').innerHTML = info; $('oMain').textContent = main; $('oStars').textContent = stars;
   setTimeout(() => show('over'), win ? 900 : 300);
@@ -586,8 +701,13 @@ $('restart').onclick = () => { if (G.mode === 'classic') LS.del(SAVE_KEY + '_cla
 $('giveUp').onclick = () => finish(false);
 document.querySelectorAll('#powers button').forEach(b => b.onclick = () => usePower(b.dataset.p));
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
-function go(where) {
+async function go(where) {
   if (where === 'home') { menuText(); show('menu'); return; }
+  if (where === 'lead') return openLead();
+  if (['classic', 'adventure', 'daily'].includes(where)) {
+    if (Cloud.ready) await Cloud.ready;
+    if (needName()) return openWho(() => go(where));
+  }
   if (where === 'classic') {
     const s = LS.get(SAVE_KEY + '_classic');
     if (s) { try { G = JSON.parse(s); G.undo = null; return startPlay(); } catch (e) { } }
@@ -614,6 +734,8 @@ function menuText() {
   $('mAdv').textContent = 'Level ' + nextLevel() + ' · ' + S.adv.reduce((a, b) => a + (b || 0), 0) + ' ★';
   $('mDaily').textContent = S.daily.date === today() ? `Today's best ${S.daily.best} · 🔥 ${S.daily.streak}` : (S.daily.streak ? `New puzzle! 🔥 ${S.daily.streak} day streak` : 'New puzzle today!');
   $('soundBtn').textContent = S.sound ? '🔊' : '🔇';
+  $('mName').textContent = myName() || 'Your name';
+  $('mCoins').textContent = S.coins;
   $('coinN').textContent = S.coins; $('mCoins').textContent = S.coins;
 }
 $('soundBtn').onclick = () => { S.sound = !S.sound; persist(); menuText(); };
@@ -627,5 +749,5 @@ function applyTheme() { for (const t of THEME_ORDER) document.body.classList.tog
 addEventListener('resize', () => { layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
-applyTheme(); menuText(); layout(); show('menu'); if (BGMODE) document.body.classList.add('bgmode'); requestAnimationFrame(tick);
+applyTheme(); menuText(); layout(); show('menu'); if (!BGMODE) Cloud.start(); if (BGMODE) document.body.classList.add('bgmode'); requestAnimationFrame(tick);
 window.BP = { get G() { return G; }, place, newGame, fits, layout: () => ({ bx, by, cell, trayY, trayH, W }) };

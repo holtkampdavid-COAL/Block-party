@@ -78,6 +78,26 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .pill{display:inline-flex;align-items:center;gap:5px;background:#fff;border:3px solid #1d2450;border-radius:14px;padding:5px 12px;font-weight:900;font-size:16px;color:#1d2450;box-shadow:0 3px 0 #1d2450;min-height:42px}
 .pill:active{transform:translateY(3px);box-shadow:none}
 .how{color:#fff;font-weight:800;font-size:13px;margin-top:14px;opacity:.95;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.pill.lead{background:#ffd23f}
+#mName{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck{width:min(340px,92vw);background:rgba(255,251,240,.96);color:#1d2450;border:4px solid #1d2450;border-radius:26px;padding:16px;box-shadow:0 8px 0 #1d2450,0 18px 40px rgba(8,12,40,.4);text-align:left}
+.deck label{display:block;font-weight:900;font-size:15px;margin:10px 0 4px}
+.deck input{width:100%;font:inherit;font-weight:900;font-size:22px;color:#1d2450;padding:10px 14px;border:3px solid #1d2450;border-radius:14px;background:#fff;user-select:text;-webkit-user-select:text;outline:none}
+.deck input:focus{border-color:#3a86ff;box-shadow:0 0 0 3px rgba(58,134,255,.3)}
+.deck .why{margin:0 0 4px;font-size:14px;line-height:1.35;opacity:.85}
+.deck .msg{min-height:20px;margin:10px 0 2px;font-weight:900;font-size:14px;color:#d61f3a}
+.deck .msg.ok{color:#12a35a}
+.go.sm{width:100%;font-size:28px;margin-top:8px;padding:8px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{font:inherit;font-weight:900;font-size:15px;padding:7px 14px;border-radius:14px;background:rgba(255,255,255,.85);color:#1d2450;border:3px solid #1d2450;box-shadow:0 3px 0 #1d2450}
+.tabs button.on{background:#ffd23f}
+.board{padding:8px 10px;max-height:52vh;overflow-y:auto;touch-action:pan-y}
+.board .r{display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:2px dashed rgba(29,36,80,.15);font-weight:900;font-size:17px}
+.board .r:last-child{border-bottom:0}
+.board .r i{font-style:normal;width:30px;text-align:center;font-size:16px;opacity:.7}
+.board .r b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .r.you{background:#fff1a8;border-radius:12px}
+.board .empty{padding:18px 6px;text-align:center;font-weight:800;opacity:.75;line-height:1.4}
 body.bgmode #hud,body.bgmode #goalbar,body.bgmode #powers,body.bgmode .screen{display:none!important}
 .row{display:flex;gap:10px;margin-top:18px}
 .btn{padding:12px 24px;border-radius:18px;background:#fff;color:#1d2450;font-weight:900;font-size:19px;border:4px solid #1d2450;box-shadow:0 5px 0 #1d2450;margin:7px;min-width:180px}
@@ -138,12 +158,38 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
   <button class="friends" data-go="adventure"><span class="ic">💎</span><span class="tx">Adventure<small id="mAdv">Level 1</small></span></button>
   <button class="friends chal" data-go="daily"><span class="ic">📅</span><span class="tx">Daily Puzzle<small id="mDaily">New today!</small></span></button>
   <div class="xrow">
+    <button class="pill" id="meBtn">👤 <span id="mName">Your name</span></button>
+    <button class="pill lead" data-go="lead">🏆 Leaderboard</button>
+  </div>
+  <div class="xrow" style="margin-top:10px">
     <div class="pill" aria-label="Coins">🪙 <b id="mCoins">0</b></div>
     <button class="pill" id="soundBtn" aria-label="Sound">🔊</button>
-    <button class="pill" id="themeBtn">🎨 Theme</button>
+    <button class="pill" id="themeBtn" aria-label="Theme">🎨</button>
     <button class="pill" id="helpBtn">❓ How to play</button>
   </div>
   <div class="how">Drag the blocks onto the board · fill a row or column to clear it</div>
+</div>
+
+<div class="screen" id="who">
+  <h2>Who's playing?</h2>
+  <form class="deck" id="whoForm" autocomplete="off">
+    <p class="why">Use the <b>same name and PIN as Gobble Town</b>. Then you're the same player in every game, and your scores go on the leaderboard.</p>
+    <label for="whoName">Your name</label>
+    <input id="whoName" maxlength="12" autocapitalize="words" spellcheck="false" enterkeyhint="next" placeholder="Name">
+    <label for="whoPin">4-number PIN</label>
+    <input id="whoPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" enterkeyhint="go" placeholder="••••">
+    <div class="msg" id="whoMsg"></div>
+    <button class="go sm" type="submit" id="whoGo">LET'S GO!</button>
+  </form>
+  <button class="btn ghost" id="whoBack">Back</button>
+</div>
+
+<div class="screen" id="lead">
+  <h2>🏆 Leaderboard</h2>
+  <div class="tabs" id="leadTabs"><button data-t="classic" class="on">Classic</button><button data-t="daily">Today</button><button data-t="stars">⭐ Stars</button></div>
+  <div class="deck board" id="leadList"></div>
+  <div class="how" id="leadYou"></div>
+  <button class="btn ghost" data-go="home">Back</button>
 </div>
 
 <div class="screen" id="levels">
@@ -182,6 +228,6 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
   <button class="btn ghost" data-go="home">Home</button>
 </div>
 
-<script src="game.js?v=2"></script>
+<script src="game.js?v=3"></script>
 </body>
 </html>
