@@ -102,9 +102,61 @@ function buildLevel(n) {
   const fill = Math.min(8 + n * 0.8, 30) | 0;
   const gems = Math.min(3 + Math.floor(n / 3), 14);
   prefill(fill, gems);
+  // later levels bring hazards: ice from level 10, locks from 20, bombs from 30
+  if (n >= 10) addHazard('ice', Math.min(1 + (n - 10) / 6 | 0, 6));
+  if (n >= 20) addHazard('lock', Math.min(1 + (n - 20) / 8 | 0, 4));
+  if (n >= 30) addHazard('tick', Math.min(1 + (n - 30) / 15 | 0, 2), 12);
   G.gemsTotal = G.gemsLeft = countGems();
   G.par = G.gemsTotal * 2 + 6;
   rnd = Math.random;
+}
+// ---------- hazards ----------
+// 🧊 ice: a line clear (or power-up) only cracks it the first time. 🔒 lock: only a full line can clear it, never a power-up.
+// 💣 countdown: goes down by one every move; at 0 it blows up and fills the squares around it with gray junk.
+const HAZ_TIP = { ice: '🧊 Ice blocks need 2 clears', lock: '🔒 Locked blocks only go with a full line', tick: '💣 Clear the bomb before it hits 0!' };
+function addHazard(kind, n, ticks = 9) {
+  const spots = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const b = G.board[y][x]; if (b && b.k !== 8 && !b.ice && !b.lock && !b.tick) spots.push(b); }
+  let added = 0;
+  for (let i = 0; i < n && spots.length; i++) {
+    const b = spots.splice(rnd() * spots.length | 0, 1)[0];
+    if (kind === 'ice') b.ice = 1; if (kind === 'lock') b.lock = 1; if (kind === 'tick') b.tick = ticks;
+    added++;
+  }
+  if (added && !(S.seen || {})[kind]) { S.seen = Object.assign({}, S.seen, { [kind]: 1 }); persist(false); setTimeout(() => tip(HAZ_TIP[kind]), 400); }
+}
+// Classic and Blitz get hazards as the level climbs (ice from level 3, locks from 4, bombs from 5).
+function dealHazards() {
+  if (!LEVEL_PTS[G.mode]) return;
+  const lv = gameLevel(), bombs = G.board.flat().filter(b => b && b.tick).length;
+  if (lv >= 3 && rnd() < Math.min(.55, (lv - 2) * .12)) addHazard('ice', lv >= 7 ? 2 : 1);
+  if (lv >= 4 && rnd() < Math.min(.35, (lv - 3) * .09)) addHazard('lock', 1);
+  if (lv >= 5 && bombs < 2 && rnd() < Math.min(.3, (lv - 4) * .07)) addHazard('tick', 1, lv >= 9 ? 7 : 9);
+}
+function tickBombs() {
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const b = G.board[y][x]; if (!b || !b.tick) continue;
+    if (--b.tick > 0) { if (b.tick <= 3) tone(300 + b.tick * 80, .08, 'square', .06); continue; }
+    delete b.tick; b.k = 8;
+    for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 1; xx++) if (yy >= 0 && xx >= 0 && yy < N && xx < N && !G.board[yy][xx]) { G.board[yy][xx] = { k: 8 }; fx.pops.push({ r: yy, c: xx, t: 0 }); }
+    const cx = bx + (x + .5) * cell, cy = by + (y + .5) * cell;
+    burst(cx, cy, '#ff6b3d', 26, 1.4); fx.shake = 20; SND.bomb(); buzz([60, 30, 60]);
+    floatText('💥 BOOM!', cx, cy, '#ff6b3d', 38, 1.2);
+  }
+}
+function hazard(x, y, s, b) {
+  if (b.ice) {
+    ctx.fillStyle = 'rgba(150,215,255,.62)'; rr(x + s * .06, y + s * .06, s * .88, s * .88, s * .18); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = Math.max(1.5, s * .05); ctx.beginPath();
+    ctx.moveTo(x + s * .22, y + s * .62); ctx.lineTo(x + s * .5, y + s * .34); ctx.moveTo(x + s * .44, y + s * .74); ctx.lineTo(x + s * .74, y + s * .44); ctx.stroke();
+  }
+  if (b.lock || b.tick) { ctx.font = `${s * .5}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+  if (b.lock) ctx.fillText('🔒', x + s / 2, y + s * .5);
+  if (b.tick) {
+    const hot = b.tick <= 3, cx = x + s / 2, cy = y + s * .47;
+    ctx.fillStyle = hot ? '#ff3b4e' : '#1d1d35'; ctx.beginPath(); ctx.arc(cx, cy, s * (hot ? .32 + .03 * Math.sin(last / 90) : .3), 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, s * .05); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `900 ${s * .38}px Nunito, system-ui`; ctx.fillText(b.tick, cx, cy + s * .02);
+  }
 }
 const countGems = () => G.board.flat().filter(b => b && b.gem).length;
 const filled = () => G.board.flat().filter(Boolean).length;
@@ -222,6 +274,7 @@ function draw() {
       const pop = fx.pops.find(p => p.r === r && p.c === c);
       if (pop) { const k = 1 + .18 * Math.sin(Math.min(pop.t / .22, 1) * Math.PI); s = cell * k; o = (cell - s) / 2; }
       block(x + o, y + o, s, hl && hl.has(r * N + c) ? G.tray[drag.i].color : b.k, 1, b.gem);
+      if (b.ice || b.lock || b.tick) hazard(x + o, y + o, s, b);
     }
   }
   if (snap && snap.ok) {
@@ -417,7 +470,7 @@ function place(i, r, c) {
     const ids = new Set();
     rows.forEach(y => { for (let x = 0; x < N; x++) ids.add(y * N + x); });
     cols.forEach(x => { for (let y = 0; y < N; y++) ids.add(y * N + x); });
-    const gems = clearCells(ids, midX, midY, p.color);
+    const gems = clearCells(ids, midX, midY, p.color, true);
     G.combo++; G.since = 0;
     const gain = LINE[Math.min(L, LINE.length - 1)] * G.combo;
     pts += gain; G.lines += L;
@@ -437,18 +490,23 @@ function place(i, r, c) {
     SND.place(); buzz(8);
   }
   G.score += pts; G.moves++;
+  tickBombs();
   floatText('+' + pts, midX, midY, '#fff', L ? 30 : 22, .8);
   if (gameLevel() > lvlBefore) { floatText('⚡ Level ' + gameLevel() + '!', W / 2, by + bs * .5, '#ffd23f', 44, 1.6); tip('Level ' + gameLevel() + ': trickier blocks!'); SND.win(); }
   if (G.tray.slice(0, 3).every(x => !x)) {
     if (G.mode === 'daily' && G.sets >= DAILY_SETS) { refresh(); save(); return setTimeout(() => finish(false), 700); }
     G.tray = genSet().concat([G.tray[3] || null]); G.sets++;
+    dealHazards();
   }
   refresh(); afterMove();
 }
-function clearCells(ids, ox, oy, k) {
+function clearCells(ids, ox, oy, k, byLine = false) {
   let gems = 0;
   ids.forEach(id => {
     const y = id / N | 0, x = id % N, b = G.board[y][x]; if (!b) return;
+    if (b.lock && !byLine) return;
+    if (b.ice) { b.ice = 0; burst(bx + (x + .5) * cell, by + (y + .5) * cell, '#cdefff', 8); fx.pops.push({ r: y, c: x, t: 0 }); return; }
+    if (b.tick) { G.score += 50; floatText('💣 Saved! +50', bx + (x + .5) * cell, by + (y + .5) * cell, '#3ddc84', 26, 1); addCoins(2, false); }
     if (b.gem) gems++;
     const d = Math.hypot(x - (ox - bx) / cell, y - (oy - by) / cell);
     fx.clears.push({ r: y, c: x, k: b.k, gem: b.gem, t: 0, delay: d * .025 });
@@ -520,7 +578,7 @@ function aimAt(r, c) {
   if (k === 'line') for (let j = 0; j < N; j++) { ids.add(r * N + j); ids.add(j * N + c); }
   if (k === 'color') for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const b = G.board[y][x]; if (b && b.k === here.k) ids.add(y * N + x); }
   if (k === 'hammer') ids.add(r * N + c);
-  if (![...ids].some(id => G.board[id / N | 0][id % N])) { SND.bad(); return tip('Nothing to clear there'); }
+  if (![...ids].some(id => { const b = G.board[id / N | 0][id % N]; return b && !b.lock; })) { SND.bad(); return tip(here && here.lock ? HAZ_TIP.lock : 'Nothing to clear there'); }
   S.inv[k]--; persist(); powerMode = null; tip('');
   G.undo = null;
   const cx = bx + (c + .5) * cell, cy = by + (r + .5) * cell;
