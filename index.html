@@ -34,9 +34,9 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #goalbar .pill{background:rgba(0,0,0,.22);color:#fff;border:0;box-shadow:none;min-height:0;border-radius:20px;padding:6px 14px;display:flex;align-items:center;gap:6px;font-size:16px}
 #goalbar .pill:empty{display:none}
 .dots{display:inline-flex;gap:3px}.dots i{width:7px;height:7px;border-radius:50%;background:#ffd23f}.dots i.off{background:rgba(255,255,255,.25)}
-#powers{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;justify-content:center;gap:10px}
-#powers button{position:relative;width:64px;height:58px;border-radius:16px;background:rgba(255,255,255,.16);font-size:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;box-shadow:0 4px 0 rgba(0,0,0,.2)}
-#powers button small{font-size:10px;font-weight:800;opacity:.9;margin-top:3px;letter-spacing:.3px}
+#powers{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;justify-content:center;gap:6px}
+#powers button{position:relative;flex:1 1 0;max-width:64px;min-width:0;height:58px;border-radius:16px;background:rgba(255,255,255,.16);font-size:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;box-shadow:0 4px 0 rgba(0,0,0,.2)}
+#powers button small{font-size:9px;font-weight:800;opacity:.9;margin-top:3px;letter-spacing:.3px}
 #powers button b{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:#ff4d5e;font-size:13px;display:grid;place-items:center;padding:0 5px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
 #powers button b.buy{background:#ffb020;color:#3a2400}
 #powers button.on{background:#ffd23f;color:#3a2400;transform:translateY(-4px)}
@@ -135,6 +135,9 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 <div id="powers">
   <button data-p="bomb"><span>💣</span><small>BOMB</small><b></b></button>
   <button data-p="shuffle"><span>🔀</span><small>NEW</small><b></b></button>
+  <button data-p="hammer"><span>🔨</span><small>HAMMER</small><b></b></button>
+  <button data-p="line"><span>➕</span><small>LINES</small><b></b></button>
+  <button data-p="color"><span>🌈</span><small>COLOR</small><b></b></button>
   <button data-p="undo"><span>↩️</span><small>UNDO</small><b></b></button>
 </div>
 <div id="tip"></div>
@@ -234,7 +237,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
     • Classic gets harder as your score climbs. Blitz: score as much as you can in 90 seconds, and clearing lines adds time.<br>
     • When no block fits, the game is over.<br>
     • Tap a block to turn it, then drag it in.<br>
-    • Power-ups: 💣 blast a 3x3 area, 🔀 get new blocks, ↩️ undo. Earn 🪙 coins to buy more.<br>
+    • Power-ups: 💣 blast a 3x3 area, 🔀 get new blocks, 🔨 smash one block, ➕ clear a row and column, 🌈 clear every block of one color, ↩️ undo. Earn 🪙 coins to buy more.<br>
     • Adventure: clear the lines with 💎 gems to collect them all.
   </div>
   <button class="btn y" data-go="home">Got it</button>
@@ -250,6 +253,6 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 </div>
 
 <script src="shared/core.js?v=4"></script>
-<script src="game.js?v=6"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>
