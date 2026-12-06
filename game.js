@@ -164,7 +164,7 @@ function addHazard(kind, n, ticks = 9) {
 }
 // Classic and Blitz get hazards as the level climbs (ice from level 3, locks from 4, bombs from 5).
 function dealHazards() {
-  if (!LEVEL_PTS[G.mode]) return;
+  if (G.mode !== 'classic' && G.mode !== 'blitz') return;
   const lv = gameLevel(), bombs = G.board.flat().filter(b => b && b.tick).length;
   if (lv >= 3 && rnd() < Math.min(.55, (lv - 2) * .12)) addHazard('ice', lv >= 7 ? 2 : 1);
   if (lv >= 4 && rnd() < Math.min(.35, (lv - 3) * .09)) addHazard('lock', 1);
@@ -186,6 +186,17 @@ function tickBombs() {
 }
 function hazard(x, y, s, b) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (b.roadwork) {
+    ctx.fillStyle = '#ffb34d';
+    ctx.fillRect(x + s * .12, y + s * .35, s * .76, s * .28);
+    ctx.fillStyle = '#483c44';
+    for (const offset of [.17, .46]) {
+      ctx.beginPath(); ctx.moveTo(x + s * offset, y + s * .63);
+      ctx.lineTo(x + s * (offset + .13), y + s * .35);
+      ctx.lineTo(x + s * (offset + .28), y + s * .35);
+      ctx.lineTo(x + s * (offset + .15), y + s * .63); ctx.fill();
+    }
+  }
   if (b.ice) { // a pothole: dark broken asphalt around the block
     ctx.strokeStyle = '#2b2b33'; ctx.lineWidth = s * .14; rr(x + s * .07, y + s * .07, s * .86, s * .86, s * .2); ctx.stroke();
     ctx.strokeStyle = 'rgba(20,20,25,.85)'; ctx.lineWidth = Math.max(1.5, s * .05); ctx.beginPath();
@@ -270,11 +281,47 @@ function canFitAny(p, board = G.board) {
   for (let r = 0; r <= N - p.h; r++) for (let c = 0; c <= N - p.w; c++) if (fits(p, r, c, board)) return true;
   return false;
 }
-// How hard the game is right now, 0 to 1. Classic and Blitz climb a level every 500 points (Blitz every 300):
-// bigger and trickier blocks, fewer small helpful ones, and the dealer stops looking so hard for blocks that fit.
-const LEVEL_PTS = { classic: 500, blitz: 300 };
-const gameLevel = () => G && LEVEL_PTS[G.mode] ? 1 + Math.floor(G.score / LEVEL_PTS[G.mode]) : 1;
-const difficulty = () => Math.min(1, (gameLevel() - 1) / 8);
+// Classic goals are 3, 4, 5 ... cleared lines. Derive the stage from the run's
+// existing line count so multi-clears, saved games and mulligans agree.
+function classicStage(lines) {
+  let level = 1, goal = 3;
+  while (lines >= goal) { lines -= goal; level++; goal++; }
+  return { level, cleared: lines, goal };
+}
+function gameLevel() {
+  if (G?.mode === 'classic') return classicStage(G.lines).level;
+  return G?.mode === 'blitz' ? 1 + Math.floor(G.score / 300) : 1;
+}
+function difficulty() {
+  const level = gameLevel();
+  if (G?.mode === 'classic') return level / (level + 3);
+  return Math.min(1, (level - 1) / 8);
+}
+
+function roadworkInterval(level) { return Math.max(3, 10 - level); }
+
+function addRoadwork(level) {
+  const count = Math.min(3, 1 + Math.floor((level - 2) / 4));
+  const open = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (!G.board[r][c]) open.push([r, c]);
+  }
+  const pieces = G.tray.filter(Boolean);
+  let added = 0;
+  while (added < count && open.length) {
+    const [r, c] = open.splice(Math.floor(rnd() * open.length), 1)[0];
+    G.board[r][c] = { k: 8, roadwork: true };
+    // A barricade can't finish a line for free or take away the last legal play.
+    if (G.board[r].every(Boolean) || G.board.every(row => row[c]) ||
+        !(pieces.some(p => canFitAny(p)) || pieces.some(fitsTurned))) {
+      G.board[r][c] = null;
+      continue;
+    }
+    fx.pops.push({ r, c, t: 0 });
+    added++;
+  }
+  if (added) floatText('🚧 Roadwork!', W / 2, by + bs * .32, '#ffcd73', 32, 1.1);
+}
 function randPiece(fill) {
   let tot = 0; const d = difficulty();
   const ws = SHAPES.map(s => {
@@ -289,7 +336,8 @@ function randPiece(fill) {
 }
 // Fairer than the classics: try hard to deal a set where every piece fits somewhere.
 function genSet() {
-  const fill = filled() / 64; let best = null, tries = Math.max(2, Math.round(30 * (1 - .9 * difficulty())));
+  const fill = filled() / 64; let best = null;
+  const tries = G.mode === 'classic' ? Math.max(2, Math.ceil(14 / gameLevel())) : Math.max(2, Math.round(30 * (1 - .9 * difficulty())));
   for (let t = 0; t < tries; t++) {
     const set = [0, 1, 2].map(() => randPiece(fill));
     const n = set.filter(p => canFitAny(p)).length;
@@ -404,7 +452,7 @@ function draw() {
       const pop = fx.pops.find(p => p.r === r && p.c === c);
       if (pop) { const k = 1 + .18 * Math.sin(Math.min(pop.t / .22, 1) * Math.PI); s = cell * k; o = (cell - s) / 2; }
       block(x + o, y + o, s, hl && hl.has(r * N + c) ? G.tray[drag.i].color : b.k, 1, b.gem);
-      if (b.ice || b.lock || b.tick || b.egg) hazard(x + o, y + o, s, b);
+      if (b.ice || b.lock || b.tick || b.egg || b.roadwork) hazard(x + o, y + o, s, b);
     }
   }
   if (powerMode === 'hammer' && G.target >= 0) { // the lit cornhole target
@@ -637,12 +685,18 @@ function place(i, r, c) {
   if (G.mode === 'blitz') chal('blitz', G.score);
   tickBombs();
   floatText('+' + pts, midX, midY, '#fff', L ? 30 : 22, .8);
-  if (gameLevel() > lvlBefore) { floatText('⚡ Level ' + gameLevel() + '!', W / 2, by + bs * .5, '#ffd23f', 44, 1.6); tip('Level ' + gameLevel() + ': trickier blocks!'); SND.win(); }
+  const level = gameLevel();
+  if (level > lvlBefore) {
+    floatText('⚡ Level ' + level + '!', W / 2, by + bs * .16, '#ffd23f', 44, 1.6);
+    tip(G.mode === 'classic' ? 'Clear ' + classicStage(G.lines).goal + ' lines for the next level' : 'Level ' + level + ': trickier blocks!');
+    SND.win();
+  }
   if (G.tray.slice(0, 3).every(x => !x)) {
     if (G.mode === 'daily' && G.sets >= DAILY_SETS) { refresh(); save(); return setTimeout(() => finish(false), 700); }
     if (G.mode === 'puzzle') { const nx = G.queue.splice(0, 3); G.tray = [0, 1, 2].map(i => nx[i] || null).concat([G.tray[3] || null]); }
     else { G.tray = genSet().concat([G.tray[3] || null]); G.sets++; dealHazards(); }
   }
+  if (G.mode === 'classic' && level >= 2 && G.since > 0 && G.since % roadworkInterval(level) === 0) addRoadwork(level);
   refresh(); afterMove();
 }
 function clearCells(ids, ox, oy, k, byLine = false) {
@@ -702,7 +756,11 @@ function usePower(k) {
 function holdPiece(i) {
   [G.tray[i], G.tray[3]] = [G.tray[3] || null, G.tray[i]];
   spins[i] = spins[3] = 0; tone(520, .07, 'triangle', .08); buzz(8);
-  if (G.tray.slice(0, 3).every(x => !x)) { G.tray = genSet().concat([G.tray[3]]); G.sets++; }
+  if (G.tray.slice(0, 3).every(x => !x)) {
+    G.tray = genSet().concat([G.tray[3]]);
+    G.sets++;
+    if (G.mode === 'classic') dealHazards();
+  }
   refresh(); checkStuck(); save();
 }
 // Tap a block in the tray to turn it a quarter turn clockwise, as many times as you like.
@@ -1216,7 +1274,15 @@ function refresh() {
   const best = G.mode === 'classic' ? S.best : G.mode === 'blitz' ? S.blitzBest || 0 : G.mode === 'daily' ? (S.daily.date === today() ? S.daily.best : 0) : 0;
   $('best').textContent = G.mode === 'battle' ? '⚔️ Block Battle' : G.mode === 'adventure' ? `${hoodOf(G.level).icon} ${hoodOf(G.level).name} · ${G.level}` : G.mode === 'puzzle' ? `🧩 Puzzle ${G.level}` : `👑 ${Math.max(best, G.score)}`;
   const tl = Math.max(0, Math.ceil(G.timeLeft || 0));
-  $('goal').innerHTML = G.mode === 'classic' ? `⚡ Level ${gameLevel()}` : G.mode === 'blitz' ? `<span style="color:${tl <= 10 ? '#ff6b7d' : '#fff'}">⏱ ${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}</span> · ⚡ ${gameLevel()}` : G.mode === 'battle' ? battleGoal() : G.mode === 'adventure' ? `💎 ${Math.max(0, G.gemsLeft)} left` : G.mode === 'puzzle' ? `💎 ${Math.max(0, G.gemsLeft)} · 🧱 ${G.tray.filter(Boolean).length + G.queue.length} blocks` : G.mode === 'daily' ? `📅 Set ${G.sets}/${DAILY_SETS}` : '';
+  if (G.mode === 'classic') {
+    const { level, cleared, goal } = classicStage(G.lines);
+    $('goal').innerHTML = `<b>Level ${level}</b><span>${cleared}/${goal} lines</span>`;
+    $('goal').style.setProperty('--progress', (100 * cleared / goal) + '%');
+    const interval = roadworkInterval(level), left = interval - (G.since % interval);
+    const pressure = $('roadwork');
+    pressure.textContent = level === 1 ? 'Clear lines to level up' : `🚧 Clear a line in ${left} ${left === 1 ? 'move' : 'moves'} to avoid roadwork`;
+    pressure.classList.toggle('urgent', level >= 2 && left <= 2);
+  } else $('goal').innerHTML = G.mode === 'blitz' ? `<span style="color:${tl <= 10 ? '#ff6b7d' : '#fff'}">⏱ ${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}</span> · ⚡ ${gameLevel()}` : G.mode === 'battle' ? battleGoal() : G.mode === 'adventure' ? `💎 ${Math.max(0, G.gemsLeft)} left` : G.mode === 'puzzle' ? `💎 ${Math.max(0, G.gemsLeft)} · 🧱 ${G.tray.filter(Boolean).length + G.queue.length} blocks` : G.mode === 'daily' ? `📅 Set ${G.sets}/${DAILY_SETS}` : '';
   $('combo').innerHTML = G.combo ? `🔥 Combo ${G.combo} <span class="dots">${[0, 1, 2].map(j => `<i class="${j < 3 - G.since ? '' : 'off'}"></i>`).join('')}</span>` : '';
   document.querySelectorAll('#powers button').forEach(b => {
     const k = b.dataset.p, n = S.inv[k], badge = b.querySelector('b');
@@ -1233,6 +1299,7 @@ function startPlay() {
   powerMode = null; drag = null; fx.clears = []; fx.parts = []; fx.texts = []; fx.pops = []; fx.anim = null;
   show(null); $('stuck').classList.remove('show');
   document.body.classList.add('playing');
+  document.body.classList.toggle('classic', G.mode === 'classic');
   document.body.classList.toggle('battle', G.mode === 'battle');
   document.body.classList.toggle('puzzle', G.mode === 'puzzle');
   layout(); refresh(); checkStuck(); save();
@@ -1248,7 +1315,7 @@ function finish(win) {
     const newBest = G.score > S.best; if (newBest) S.best = G.score;
     const bonus = Math.floor(G.score / 100); if (bonus) addCoins(bonus, false);
     title = newBest && G.score > 0 ? '🎉 New Best!' : 'Game Over';
-    info = `Best ${S.best} · ${G.lines} lines<br>🪙 +${G.coinsEarned} coins`;
+    info = `Level ${gameLevel()} · ${G.lines} lines · Best ${S.best}<br>🪙 +${G.coinsEarned} coins`;
     if (newBest && G.score > 0) confetti();
   } else if (G.mode === 'blitz') {
     const newBest = G.score > (S.blitzBest || 0); if (newBest) S.blitzBest = G.score;

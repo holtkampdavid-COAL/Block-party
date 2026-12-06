@@ -37,6 +37,14 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #coins{min-width:44px;height:44px;padding:0 10px;border-radius:14px;background:rgba(255,255,255,.14);display:flex;align-items:center;gap:4px;font-weight:800;font-size:17px}
 #goalbar{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 84px);height:34px;display:flex;justify-content:center;align-items:center;gap:10px;font-weight:800;font-size:16px;pointer-events:none}
 #goalbar .pill{background:rgba(0,0,0,.22);color:#fff;border:0;box-shadow:none;min-height:0;border-radius:20px;padding:6px 14px;display:flex;align-items:center;gap:6px;font-size:16px}
+#roadwork{display:none}
+body.classic #goalbar{height:49px;align-items:flex-start;gap:6px}
+body.classic #goalbar .pill{padding:4px 11px;font-size:14px;white-space:nowrap}
+body.classic #goal{position:relative;overflow:hidden;padding-bottom:6px}
+body.classic #goal b{color:#ffd777}
+body.classic #goal::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--progress,0%);background:#ffd23f}
+body.classic #roadwork{display:block;position:absolute;bottom:0;font-size:13px;font-weight:900;color:#fff;text-shadow:0 1px 3px #24224c}
+body.classic #roadwork.urgent{color:#ffdf83}
 #goalbar .pill:empty{display:none}
 .dots{display:inline-flex;gap:3px}.dots i{width:7px;height:7px;border-radius:50%;background:#ffd23f}.dots i.off{background:rgba(255,255,255,.25)}
 #powers{position:fixed;left:0;right:0;bottom:0;padding:0 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;justify-content:center;gap:12px}
@@ -53,6 +61,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #stuck h3{margin:0 0 6px;font-size:24px}#stuck p{margin:0 0 14px;opacity:.85}
 .screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 20px);background:rgba(10,10,35,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:5;text-align:center}
 .screen.show{display:flex}
+#help .info{overflow-y:auto;min-height:0;touch-action:pan-y}
 /* ===== home screen (same family as Gobble Town's) ===== */
 #menu>*{flex-shrink:0}#menu>:first-child{margin-top:auto}#menu>:last-child{margin-bottom:auto}
 #menu{justify-content:flex-start;background:linear-gradient(180deg,rgba(16,20,56,.55) 0%,rgba(16,20,56,.05) 34%,rgba(16,20,56,.2) 60%,rgba(16,20,56,.7) 100%);backdrop-filter:none;-webkit-backdrop-filter:none;overflow:auto}
@@ -226,7 +235,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
   <div class="scorebox"><div id="best">👑 0</div><div id="score">0</div></div>
   <div id="coins">🪙 <span id="coinN">0</span></div>
 </div>
-<div id="goalbar"><div class="pill" id="goal"></div><div class="pill" id="combo"></div></div>
+<div id="goalbar"><div class="pill" id="goal"></div><div class="pill" id="combo"></div><span id="roadwork"></span></div>
 
 <div id="powers">
   <button data-p="bomb"><span>🚒</span><small>POP HYDRANT</small><b></b></button>
@@ -404,7 +413,8 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
     • Clear lines in a row for a <b>combo</b>. The dots show how many moves you have left to keep it going.<br>
     • Clear many lines at once for big points. A line all in one color is worth extra 🌈.<br>
     • 🪑 Lawn chair dibs: drop a block on DIBS to save it for later.<br>
-    • Classic gets harder as your score climbs. 🌆 Beat the Streetlights: score all you can before the streetlights come on (90 seconds). Clearing lines buys more time.<br>
+    • Classic levels take 3 lines, then 4, then 5 and up. From Level 2, clear a line before the move counter runs out or striped roadwork blocks appear. Clear their row or column to remove them.<br>
+    • 🌆 Beat the Streetlights: score all you can before the streetlights come on (90 seconds). Clearing lines buys more time.<br>
     • When no block fits, the game is over.<br>
     • Tap a block to turn it, then drag it in.<br>
     • Watch out as you level up: 🕳️ potholes need 2 clears, 🚗 parked cars only go with a full line (or the tow truck), 🌧️ rain clouds count down and leave puddles unless you clear them.<br>
@@ -425,7 +435,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 </div>
 
 <script src="shared/core.js?v=4"></script>
-<script src="game.js?v=16"></script>
+<script src="game.js?v=17"></script>
 <script src="chicago.js?v=4"></script>
 <script src="intro.js?v=4"></script>
 </body>
