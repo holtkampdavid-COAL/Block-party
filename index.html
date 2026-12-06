@@ -115,8 +115,9 @@ body.battle #powers,body.puzzle #powers{visibility:hidden}
 #introCv{position:absolute;inset:0;width:100%;height:100%}
 #intro .skip{position:absolute;z-index:2;right:max(12px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 10px);min-height:44px;padding:6px 14px;background:#fff3d3;color:#252743;font-weight:900;border:2px solid #252743;border-radius:999px;box-shadow:0 3px 0 #252743}
 #intro .skip:focus-visible{outline:3px solid #8fd3fe;outline-offset:2px}
-#intro .permit{box-sizing:border-box;position:absolute;left:50%;top:50%;width:min(368px,calc(100% - 38px));padding:18px 21px 13px;visibility:hidden;opacity:0;transform:translate(-50%,-42%) rotate(2deg);transition:transform .32s ease-out,opacity .18s,visibility .32s;background:repeating-linear-gradient(0deg,#f8e9c600 0 3px,#96744706 3px 4px),#fff0cf;color:#282944;border:3px solid #252743;border-radius:13px;box-shadow:4px 7px 0 #332c54,9px 16px 0 #332c5460}
+#intro .permit{box-sizing:border-box;position:absolute;left:50%;top:50%;width:min(368px,calc(100% - 38px));padding:18px 21px 13px;visibility:hidden;opacity:0;transform:translate(-50%,-42%) rotate(2deg);transition:transform .32s ease-out,opacity .18s,visibility .32s;background:repeating-linear-gradient(0deg,#f8e9c600 0 3px,#96744706 3px 4px),linear-gradient(123deg,#fff9e3 5%,#fff0cf 64%,#f1d9a3);color:#282944;border:3px solid #252743;border-radius:13px;box-shadow:inset 0 0 0 3px #fff2d3,inset 0 0 0 4px #b09a7659,1px 3px 0 #c3a679,2px 5px 0 #e5cca4,4px 7px 0 #7a5a4d,9px 18px 17px #32243f66}
 #intro.perm .permit{visibility:visible;opacity:1;transform:translate(-50%,-50%) rotate(-3deg)}
+#intro .permit:before{content:"✶";position:absolute;right:21px;top:18px;display:grid;place-items:center;width:29px;height:29px;border:3px double #c6a56a;border-radius:50%;font:23px/1 Georgia,serif;color:#c8ab73;text-shadow:0 1px #fff9df;box-shadow:0 1px #fff9df;transform:rotate(9deg)}
 #intro .permit-flag{display:flex;justify-content:center;align-items:center;gap:3px;width:65px;height:32px;margin:0 auto 8px;color:#ba3655;font-size:14px;background:linear-gradient(#fff6df 15%,#8dccea 15% 34%,#fff6df 34% 66%,#8dccea 66% 85%,#fff6df 85%);border:1.5px solid #2e3450;border-radius:4px;box-shadow:0 2px 0 #32364a}
 #intro .ph{text-align:center;font-size:11px;letter-spacing:.22em;font-weight:900;color:#3a5872}
 #intro .pt{text-align:center;font:clamp(25px,7.8vw,38px)/1.1 "Lilita One",sans-serif;margin:4px 0 14px}
@@ -134,9 +135,9 @@ body.battle #powers,body.puzzle #powers{visibility:hidden}
 #intro.stamp .ps{animation:permitSeal .2s ease-out forwards}
 @keyframes permitSeal{to{opacity:1;transform:rotate(-7deg) scale(1)}}
 #intro .stamp-tool{position:absolute;z-index:1;width:104px;height:72px;right:6%;bottom:18px;opacity:0;transform-origin:50% 91%;pointer-events:none}
-#intro .stamp-tool .base{position:absolute;left:6px;bottom:-5px;width:91px;height:21px;border:2px solid #252743;border-radius:7px;background:#dc9c62;box-shadow:inset 0 -6px #b65a55,0 3px 0 #56384e}
-#intro .stamp-tool .grip{position:absolute;left:40px;bottom:11px;width:28px;height:51px;background:#a84659;border:2px solid #252743;border-radius:50% 50% 28% 28%;box-shadow:inset 6px 2px #cc6b70}
-#intro .stamp-tool .hand{position:absolute;left:40px;bottom:31px;width:77px;height:24px;border:2px solid #252743;border-radius:25px 12px 10px 21px;background:#efb384;box-shadow:inset 0 -5px #d99172}
+#intro .stamp-tool .base{position:absolute;left:6px;bottom:-5px;width:91px;height:21px;border:2px solid #252743;border-radius:7px;background:linear-gradient(105deg,#ffe0a0,#d49a61 60%,#a7654b);box-shadow:inset 0 -6px #b65a55,0 3px 0 #56384e}
+#intro .stamp-tool .grip{position:absolute;left:40px;bottom:11px;width:28px;height:51px;background:radial-gradient(ellipse at 33% 20%,#e39180,#aa4c56 46%,#79384a);border:2px solid #252743;border-radius:50% 50% 28% 28%;box-shadow:inset 6px 2px #cc6b70}
+#intro .stamp-tool .hand{position:absolute;left:40px;bottom:31px;width:77px;height:24px;border:2px solid #252743;border-radius:25px 12px 10px 21px;background:linear-gradient(160deg,#ffd1a2,#e8a379);box-shadow:inset 0 -5px #d99172}
 #intro .stamp-tool .hand:before{content:"";position:absolute;right:-66px;top:-6px;width:70px;height:32px;border:2px solid #252743;border-radius:6px;background:#55638f;box-shadow:inset 6px 0 #b0c4d1}
 #intro .stamp-tool .hand:after{content:"";position:absolute;left:7px;top:10px;width:23px;height:12px;border:2px solid #252743;border-radius:11px;background:#efb384;transform:rotate(22deg)}
 #intro.press .stamp-tool{animation:permitPress .79s ease-in-out both}
@@ -426,6 +427,6 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 <script src="shared/core.js?v=4"></script>
 <script src="game.js?v=16"></script>
 <script src="chicago.js?v=4"></script>
-<script src="intro.js?v=2"></script>
+<script src="intro.js?v=3"></script>
 </body>
 </html>
