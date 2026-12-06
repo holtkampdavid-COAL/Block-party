@@ -51,7 +51,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 /* ===== home screen (same family as Gobble Town's) ===== */
 #menu>*{flex-shrink:0}#menu>:first-child{margin-top:auto}#menu>:last-child{margin-bottom:auto}
 #menu{justify-content:flex-start;background:linear-gradient(180deg,rgba(16,20,56,.55) 0%,rgba(16,20,56,.05) 34%,rgba(16,20,56,.2) 60%,rgba(16,20,56,.7) 100%);backdrop-filter:none;-webkit-backdrop-filter:none;overflow:auto}
-#menu .mascot{width:132px;height:132px;margin-bottom:-18px;filter:drop-shadow(0 8px 10px rgba(10,16,40,.4));animation:mbob 2.4s ease-in-out infinite;z-index:1}
+#menu .mascot{width:108px;height:108px;margin-bottom:-16px;filter:drop-shadow(0 8px 10px rgba(10,16,40,.4));animation:mbob 2.4s ease-in-out infinite;z-index:1}
 #menu .mascot svg{width:100%;height:100%;display:block;transform-origin:50% 92%;animation:squish 1.6s ease-in-out infinite}
 #menu .pup{animation:look 5s ease-in-out infinite}
 @keyframes mbob{50%{transform:translateY(-7px) rotate(-3deg)}}
@@ -59,8 +59,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 @keyframes look{0%,40%,100%{transform:translate(0,0)}50%,80%{transform:translate(-5px,1px)}}
 .logo{margin:0;line-height:.86;font-family:"Lilita One","Arial Rounded MT Bold",sans-serif;font-weight:400;letter-spacing:1px;transform:rotate(-3deg);display:flex;flex-direction:column;align-items:center;position:relative;z-index:2}
 .logo .l1,.logo .l2 span{-webkit-text-stroke:.16em #1d2450;paint-order:stroke fill;text-shadow:0 .1em 0 #1d2450,0 12px 18px rgba(8,12,40,.45)}
-.logo .l1{font-size:min(84px,22vw);color:#ffd23f}
-.logo .l2{font-size:min(74px,19vw);margin-top:2px}
+.logo .l1{font-size:min(76px,20vw);color:#ffd23f}
+.logo .l2{font-size:min(66px,17vw);margin-top:2px}
 .logo .l2 span{display:inline-block;animation:hop 2.6s ease-in-out infinite}
 @keyframes hop{0%,70%,100%{transform:translateY(0)}78%{transform:translateY(-9px)}86%{transform:translateY(0)}}
 .tag{margin:16px 0 2px;background:#1d2450;color:#fff;font-weight:800;font-size:14px;padding:7px 15px;border-radius:999px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
@@ -76,6 +76,8 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .friends.battle{background:linear-gradient(180deg,#ffb36b 0%,#ff7a45 100%)}
 .board .r.wait{opacity:.55}
 body.battle #powers{visibility:hidden}
+.duo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;width:min(100%,340px);margin-top:14px}.duo .friends{margin:0;min-width:0;padding:8px 4px 9px;flex-direction:column;gap:2px;text-align:center;font-size:17px;border-radius:18px}.duo .friends .ic{font-size:26px}.duo .friends .tx{width:100%}.duo small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.friends.blitz{background:linear-gradient(180deg,#9ee8ff 0%,#4cc9f0 100%)}
 .friends.chal{background:linear-gradient(180deg,#ffe680 0%,#ffd23f 100%)}
 .xrow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:18px auto 2px;max-width:380px}
 .pill{display:inline-flex;align-items:center;gap:5px;background:#fff;border:3px solid #1d2450;border-radius:14px;padding:5px 12px;font-weight:900;font-size:16px;color:#1d2450;box-shadow:0 3px 0 #1d2450;min-height:42px}
@@ -158,8 +160,11 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
   <div class="tag">Drop blocks. Clear lines. Beat your best!</div>
   <button class="go" data-go="classic">PLAY!<small id="mClassic">Best 0</small></button>
   <button class="friends battle" data-go="battle"><span class="ic">⚔️</span><span class="tx">Multiplayer<small id="mBattle">Block Battle · up to 4 players</small></span></button>
-  <button class="friends" data-go="adventure"><span class="ic">💎</span><span class="tx">Adventure<small id="mAdv">Level 1</small></span></button>
-  <button class="friends chal" data-go="daily"><span class="ic">📅</span><span class="tx">Daily Puzzle<small id="mDaily">New today!</small></span></button>
+  <div class="duo">
+    <button class="friends" data-go="adventure"><span class="ic">💎</span><span class="tx">Adventure<small id="mAdv">Level 1</small></span></button>
+    <button class="friends chal" data-go="daily"><span class="ic">📅</span><span class="tx">Daily<small id="mDaily">New today!</small></span></button>
+    <button class="friends blitz" data-go="blitz"><span class="ic">⏱</span><span class="tx">Blitz<small id="mBlitz">90 seconds!</small></span></button>
+  </div>
   <div class="xrow">
     <button class="pill" id="meBtn">👤 <span id="mName">Your name</span></button>
     <button class="pill lead" data-go="lead">🏆 Leaderboard</button>
@@ -189,7 +194,7 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 
 <div class="screen" id="lead">
   <h2>🏆 Leaderboard</h2>
-  <div class="tabs" id="leadTabs"><button data-t="classic" class="on">Classic</button><button data-t="daily">Today</button><button data-t="stars">⭐ Stars</button></div>
+  <div class="tabs" id="leadTabs"><button data-t="classic" class="on">Classic</button><button data-t="daily">Today</button><button data-t="blitz">⏱ Blitz</button><button data-t="stars">⭐ Stars</button></div>
   <div class="deck board" id="leadList"></div>
   <div class="how" id="leadYou"></div>
   <button class="btn ghost" data-go="home">Back</button>
@@ -224,7 +229,9 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
     • Drag the 3 blocks onto the board.<br>
     • Fill a whole row or column to clear it.<br>
     • Clear lines in a row for a <b>combo</b>. The dots show how many moves you have left to keep it going.<br>
-    • Clear many lines at once for big points.<br>
+    • Clear many lines at once for big points. A line all in one color is worth extra 🌈.<br>
+    • Drop a block on HOLD to save it for later.<br>
+    • Classic gets harder as your score climbs. Blitz: score as much as you can in 90 seconds, and clearing lines adds time.<br>
     • When no block fits, the game is over.<br>
     • Tap a block to turn it, then drag it in.<br>
     • Power-ups: 💣 blast a 3x3 area, 🔀 get new blocks, ↩️ undo. Earn 🪙 coins to buy more.<br>
@@ -243,6 +250,6 @@ body.home #hud,body.home #goalbar,body.home #powers{visibility:hidden}
 </div>
 
 <script src="shared/core.js?v=4"></script>
-<script src="game.js?v=5"></script>
+<script src="game.js?v=6"></script>
 </body>
 </html>

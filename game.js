@@ -26,6 +26,8 @@ const BASE = [
   ['XX/XX', 7], ['XXX/XXX/XXX', 3], ['XXX/XXX', 5],
   ['X./XX', 7], ['X./X./XX', 6], ['X../X../XXX', 4],
   ['XXX/.X.', 5], ['XX./.XX', 4], ['X./.X', 2],
+  // tricky shapes that only show up as the game gets harder (base weight 0, third number = weight at top difficulty)
+  ['X.X/XXX', 0, 4], ['X../.X./..X', 0, 3], ['.X./XXX/.X.', 0, 3], ['XX/X./XX', 0, 2], ['XXXX/X...', 0, 3],
 ];
 function parse(s) { const o = []; s.split('/').forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'X') o.push([r, c]); })); return o; }
 function norm(cells) {
@@ -35,10 +37,10 @@ function norm(cells) {
 const rot = cells => norm(cells.map(([r, c]) => [c, -r]));
 const flip = cells => norm(cells.map(([r, c]) => [r, -c]));
 const key = cells => cells.map(a => a.join(',')).join(';');
-const SHAPES = BASE.map(([s, w]) => {
+const SHAPES = BASE.map(([s, w, hw = 0]) => {
   const vars = [], seen = new Set(), base = norm(parse(s));
   for (const m of [base, flip(base)]) { let x = m; for (let i = 0; i < 4; i++) { const k = key(x); if (!seen.has(k)) { seen.add(k); vars.push(x); } x = rot(x); } }
-  return { vars, w, size: base.length };
+  return { vars, w, hw, size: base.length };
 });
 function mkPiece(cells, color) {
   return { cells, color, h: Math.max(...cells.map(a => a[0])) + 1, w: Math.max(...cells.map(a => a[1])) + 1 };
@@ -54,14 +56,14 @@ const LS = { get(k) { try { return localStorage.getItem(k); } catch (e) { return
 const DEFAULTS = {
   best: 0, coins: 60, inv: { rotate: 2, bomb: 2, shuffle: 2, undo: 2 }, sound: true, theme: 'night',
   adv: [], // stars per level (index 0 = level 1)
-  daily: { date: '', best: 0, streak: 0, last: '' }, games: 0, name: '', t: 0,
+  daily: { date: '', best: 0, streak: 0, last: '' }, games: 0, name: '', t: 0, blitzBest: 0,
 };
 const S = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), JSON.parse(LS.get(SAVE_KEY) || '{}'));
 let syncT = 0;
 function persist(touch = true) { if (touch) S.t = Date.now(); LS.set(SAVE_KEY, JSON.stringify(S)); if (touch && Cloud.on) { clearTimeout(syncT); syncT = setTimeout(() => Cloud.sync(), 3000); } }
 const PRICE = { rotate: 25, bomb: 40, shuffle: 30, undo: 20 };
 const LINE = [0, 10, 30, 60, 100, 150, 210, 280, 360, 450, 550, 660, 780, 910, 1050, 1200, 1360];
-const LEVELS = 60, DAILY_SETS = 15;
+const LEVELS = 60, DAILY_SETS = 15, BLITZ_SECS = 90, BLITZ_MAX = 120;
 
 // ---------- game state ----------
 let G = null;
@@ -72,7 +74,8 @@ function newGame(mode, level) {
     gemsLeft: 0, gemsTotal: 0, sets: 0, stuck: false, over: false, undo: null, rotFree: -1, coinsEarned: 0, alive: true, start: 0 };
   if (mode === 'adventure') buildLevel(level);
   if (mode === 'daily') { const d = today(); rnd = mulberry(+d.replace(/-/g, '')); prefill(6, 0); }
-  G.tray = genSet();
+  if (mode === 'blitz') G.timeLeft = BLITZ_SECS;
+  G.tray = genSet().concat([null]);
   G.sets = 1;
   startPlay();
 }
@@ -112,17 +115,27 @@ function canFitAny(p, board = G.board) {
   for (let r = 0; r <= N - p.h; r++) for (let c = 0; c <= N - p.w; c++) if (fits(p, r, c, board)) return true;
   return false;
 }
+// How hard the game is right now, 0 to 1. Classic and Blitz climb a level every 500 points (Blitz every 300):
+// bigger and trickier blocks, fewer small helpful ones, and the dealer stops looking so hard for blocks that fit.
+const LEVEL_PTS = { classic: 500, blitz: 300 };
+const gameLevel = () => G && LEVEL_PTS[G.mode] ? 1 + Math.floor(G.score / LEVEL_PTS[G.mode]) : 1;
+const difficulty = () => Math.min(1, (gameLevel() - 1) / 8);
 function randPiece(fill) {
-  let tot = 0;
-  const ws = SHAPES.map(s => { let w = s.w; if (fill > .45 && s.size >= 5) w *= .35; if (fill > .45 && s.size <= 3) w *= 1.8; tot += w; return w; });
+  let tot = 0; const d = difficulty();
+  const ws = SHAPES.map(s => {
+    let w = s.w * (1 + (s.size >= 5 ? 1.6 : s.size === 4 ? .6 : 0) * d) * (s.size <= 2 ? 1 - .7 * d : s.size === 3 ? 1 - .35 * d : 1) + s.hw * d;
+    const mercy = 1 - .8 * d;   // less help when the board fills up, the harder it gets
+    if (fill > .45 && s.size >= 5) w *= 1 - .65 * mercy; if (fill > .45 && s.size <= 3) w *= 1 + .8 * mercy;
+    tot += w; return w;
+  });
   let x = rnd() * tot, i = 0; while (x > ws[i]) { x -= ws[i]; i++; }
   const sh = SHAPES[i];
   return mkPiece(sh.vars[rnd() * sh.vars.length | 0], rnd() * 8 | 0);
 }
 // Fairer than the classics: try hard to deal a set where every piece fits somewhere.
 function genSet() {
-  const fill = filled() / 64; let best = null;
-  for (let t = 0; t < 30; t++) {
+  const fill = filled() / 64; let best = null, tries = Math.max(2, Math.round(30 * (1 - .9 * difficulty())));
+  for (let t = 0; t < tries; t++) {
     const set = [0, 1, 2].map(() => randPiece(fill));
     const n = set.filter(p => canFitAny(p)).length;
     if (!best || n > best.n) best = { set, n };
@@ -148,7 +161,7 @@ function layout() {
   const used = bs + cell * .35 + trayH;
   by = top + Math.max(0, (avail - used) * .35);
   trayY = by + bs + cell * .35;
-  ts = Math.min(cell * .55, (W / 3 - 14) / 5);
+  ts = Math.min(cell * .5, (W / 4 - 12) / 5);
 }
 
 // ---------- drawing ----------
@@ -224,9 +237,17 @@ function draw() {
   }
   ctx.restore();
   // tray
-  for (let i = 0; i < 3; i++) {
+  { // HOLD box
+    const cx = slotX(3), cy = trayY + trayH / 2, hw = W / SLOTS - 12, hot = drag && !drag.maybeTap && drag.i !== 3 && trayIndexAt(drag.x, drag.y) === 3;
+    ctx.save(); ctx.strokeStyle = hot ? '#ffd23f' : 'rgba(255,255,255,.35)'; ctx.lineWidth = hot ? 3 : 2; ctx.setLineDash([6, 5]);
+    ctx.fillStyle = hot ? 'rgba(255,210,63,.15)' : 'rgba(0,0,0,.12)';
+    rr(cx - hw / 2, trayY + 6, hw, trayH - 12, 14); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = '900 11px Nunito,ui-rounded,system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText('HOLD', cx, trayY + 12);
+  }
+  for (let i = 0; i < SLOTS; i++) {
     const p = G.tray[i]; if (!p || (drag && drag.i === i && !drag.maybeTap)) continue;
-    const s = ts, cx = W * (i + .5) / 3, cy = trayY + trayH / 2;
+    const s = ts, cx = slotX(i), cy = trayY + trayH / 2 + (i === 3 ? 6 : 0);
     const ok = canFitAny(p) ? 1 : fitsTurned(p) ? .65 : .3;
     const sp = spins[i], k = sp ? Math.min(1, (performance.now() - sp) / 160) : 1;
     ctx.save(); ctx.translate(cx, cy);
@@ -257,6 +278,11 @@ function tick(ts2) {
   fx.texts.forEach(t => t.t += dt); fx.texts = fx.texts.filter(t => t.t < t.life);
   fx.shake = Math.max(0, fx.shake - dt * 40);
   if (G && G.mode === 'battle') battleTick();
+  if (G && G.mode === 'blitz' && !G.over && !G.stuck && !document.querySelector('.screen.show')) {
+    const before = Math.ceil(G.timeLeft); G.timeLeft -= dt;
+    if (Math.ceil(G.timeLeft) !== before) { refresh(); if (G.timeLeft <= 5 && G.timeLeft > 0) tone(880, .06, 'square', .05); }
+    if (G.timeLeft <= 0) { G.timeUp = true; finish(false); }
+  }
   if (BGMODE || document.body.classList.contains('home')) { demoTick(dt); drawDemo(); } else draw();
   requestAnimationFrame(tick);
 }
@@ -380,6 +406,11 @@ function place(i, r, c) {
   for (let x = 0; x < N; x++) if (G.board.every(row => row[x])) cols.push(x);
   const L = rows.length + cols.length;
   const midX = bx + (c + p.w / 2) * cell, midY = by + (r + p.h / 2) * cell;
+  // a full line that is all one color is worth extra
+  let same = 0;
+  for (const y of rows) if (G.board[y].every(b => b.k === G.board[y][0].k)) same++;
+  for (const x of cols) if (G.board.every(row => row[x].k === G.board[0][x].k)) same++;
+  const lvlBefore = gameLevel();
   if (L) {
     const ids = new Set();
     rows.forEach(y => { for (let x = 0; x < N; x++) ids.add(y * N + x); });
@@ -396,6 +427,8 @@ function place(i, r, c) {
     addCoins(L, false);
     if (gems) { G.gemsLeft -= gems; }
     if (G.mode === 'battle') battleAttack(L);
+    if (same) { const b = 100 * same * G.combo; pts += b; floatText('🌈 Same color! +' + b, W / 2, by + bs * .24, '#ff8fc4', 32, 1.4); addCoins(3 * same, false); }
+    if (G.mode === 'blitz') { const add = L * 2 + (L >= 3 ? 3 : 0); G.timeLeft = Math.min(BLITZ_MAX, G.timeLeft + add); floatText('⏱ +' + add + 's', W / 2, by + bs * .9, '#22c7d6', 28, 1); }
     if (!filled()) { pts += 300; floatText('ALL CLEAR! +300', W / 2, by + bs * .66, '#3ddc84', 36, 1.5); addCoins(10, false); }
   } else {
     G.since++; if (G.since >= 3 && G.combo) { G.combo = 0; }
@@ -403,9 +436,10 @@ function place(i, r, c) {
   }
   G.score += pts; G.moves++;
   floatText('+' + pts, midX, midY, '#fff', L ? 30 : 22, .8);
-  if (G.tray.every(x => !x)) {
+  if (gameLevel() > lvlBefore) { floatText('⚡ Level ' + gameLevel() + '!', W / 2, by + bs * .5, '#ffd23f', 44, 1.6); tip('Level ' + gameLevel() + ': trickier blocks!'); SND.win(); }
+  if (G.tray.slice(0, 3).every(x => !x)) {
     if (G.mode === 'daily' && G.sets >= DAILY_SETS) { refresh(); save(); return setTimeout(() => finish(false), 700); }
-    G.tray = genSet(); G.sets++;
+    G.tray = genSet().concat([G.tray[3] || null]); G.sets++;
   }
   refresh(); afterMove();
 }
@@ -448,9 +482,9 @@ function usePower(k) {
   if (k === 'bomb') { powerMode = 'bomb'; tip('Tap the board to blast 3x3'); }
   if (k === 'shuffle') {
     S.inv.shuffle--; G.undo = null;
-    const keep = G.tray.map(p => !!p); const fresh = genSet();
-    G.tray = G.tray.map((p, i) => keep[i] ? fresh[i] : null);
-    if (G.tray.every(x => !x)) G.tray = fresh;
+    const keep = G.tray.slice(0, 3).map(p => !!p), fresh = genSet(), hold = G.tray[3] || null;
+    G.tray = keep.map((k, i) => k ? fresh[i] : null).concat([hold]);
+    if (G.tray.slice(0, 3).every(x => !x)) G.tray = fresh.concat([hold]);
     G.rotFree = -1; SND.coin(); afterMove();
   }
   if (k === 'undo') {
@@ -458,8 +492,15 @@ function usePower(k) {
   }
   persist(); refresh();
 }
+// Drop a block on HOLD to keep it for later; if something is there already, they swap.
+function holdPiece(i) {
+  [G.tray[i], G.tray[3]] = [G.tray[3] || null, G.tray[i]];
+  spins[i] = spins[3] = 0; tone(520, .07, 'triangle', .08); buzz(8);
+  if (G.tray.slice(0, 3).every(x => !x)) { G.tray = genSet().concat([G.tray[3]]); G.sets++; }
+  refresh(); checkStuck(); save();
+}
 // Tap a block in the tray to turn it a quarter turn clockwise, as many times as you like.
-const spins = [0, 0, 0];
+const spins = [0, 0, 0, 0];
 function rotatePiece(i) {
   const p = G.tray[i]; if (!p) return;
   G.tray[i] = mkPiece(rot(p.cells), p.color);
@@ -483,9 +524,13 @@ let tipT = 0;
 function tip(t) { const el = $('tip'); el.textContent = t; el.classList.toggle('show', !!t); clearTimeout(tipT); if (t) tipT = setTimeout(() => el.classList.remove('show'), 2200); }
 
 // ---------- input ----------
+// The tray row: the HOLD box on the left, then the 3 blocks. Index 3 in G.tray is the held block.
+const SLOTS = 4;
+const slotX = i => W * ((i === 3 ? 0 : i + 1) + .5) / SLOTS;
 function trayIndexAt(x, y) {
   if (y < trayY - cell * .3 || y > trayY + trayH + cell * .6) return -1;
-  return Math.max(0, Math.min(2, Math.floor(x / (W / 3))));
+  const col = Math.max(0, Math.min(SLOTS - 1, Math.floor(x / (W / SLOTS))));
+  return col === 0 ? 3 : col - 1;
 }
 cv.addEventListener('pointerdown', e => {
   if (!G || G.over) return;
@@ -511,6 +556,7 @@ const endDrag = e => {
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag; drag = null;
   if (d.maybeTap) { if (performance.now() - d.at < 500) rotatePiece(d.i); return; }
+  if (d.i !== 3 && trayIndexAt(d.x, d.y) === 3) return holdPiece(d.i);
   const s = snapOf(d);
   if (s.ok) place(d.i, s.r, s.c);
   else if (d.y < trayY - cell) SND.bad();
@@ -617,7 +663,7 @@ function renderLead() {
   const el = $('leadList'), you = $('leadYou');
   if (!Cloud.on) { el.innerHTML = '<div class="empty">The leaderboard is on<br><b>blockparty.davidsbrainrotgames.com</b></div>'; you.textContent = ''; return; }
   if (!leadData) { el.innerHTML = '<div class="empty">Loading…</div>'; you.textContent = ''; return; }
-  const b = leadData[leadTab], unit = leadTab === 'stars' ? ' ⭐' : '';
+  const b = leadData[leadTab] || { list: [], you: null }, unit = leadTab === 'stars' ? ' ⭐' : '';
   const medal = i => ['🥇', '🥈', '🥉'][i] || (i + 1);
   const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   el.innerHTML = b.list.length ? b.list.map((r, i) => `<div class="r${r.you ? ' you' : ''}"><i>${medal(i)}</i><b>${esc(r.name)}</b><span>${r.score.toLocaleString()}${unit}</span></div>`).join('')
@@ -762,9 +808,10 @@ function refresh() {
   $('coinN').textContent = S.coins;
   if (!G) return;
   $('score').textContent = G.score;
-  const best = G.mode === 'classic' ? S.best : G.mode === 'daily' ? (S.daily.date === today() ? S.daily.best : 0) : 0;
+  const best = G.mode === 'classic' ? S.best : G.mode === 'blitz' ? S.blitzBest || 0 : G.mode === 'daily' ? (S.daily.date === today() ? S.daily.best : 0) : 0;
   $('best').textContent = G.mode === 'battle' ? '⚔️ Block Battle' : G.mode === 'adventure' ? `Level ${G.level}` : `👑 ${Math.max(best, G.score)}`;
-  $('goal').innerHTML = G.mode === 'battle' ? battleGoal() : G.mode === 'adventure' ? `💎 ${Math.max(0, G.gemsLeft)} left` : G.mode === 'daily' ? `📅 Set ${G.sets}/${DAILY_SETS}` : '';
+  const tl = Math.max(0, Math.ceil(G.timeLeft || 0));
+  $('goal').innerHTML = G.mode === 'classic' ? `⚡ Level ${gameLevel()}` : G.mode === 'blitz' ? `<span style="color:${tl <= 10 ? '#ff6b7d' : '#fff'}">⏱ ${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}</span> · ⚡ ${gameLevel()}` : G.mode === 'battle' ? battleGoal() : G.mode === 'adventure' ? `💎 ${Math.max(0, G.gemsLeft)} left` : G.mode === 'daily' ? `📅 Set ${G.sets}/${DAILY_SETS}` : '';
   $('combo').innerHTML = G.combo ? `🔥 Combo ${G.combo} <span class="dots">${[0, 1, 2].map(j => `<i class="${j < 3 - G.since ? '' : 'off'}"></i>`).join('')}</span>` : '';
   document.querySelectorAll('#powers button').forEach(b => {
     const k = b.dataset.p, n = S.inv[k], badge = b.querySelector('b');
@@ -796,6 +843,12 @@ function finish(win) {
     title = newBest && G.score > 0 ? '🎉 New Best!' : 'Game Over';
     info = `Best ${S.best} · ${G.lines} lines<br>🪙 +${G.coinsEarned} coins`;
     if (newBest && G.score > 0) confetti();
+  } else if (G.mode === 'blitz') {
+    const newBest = G.score > (S.blitzBest || 0); if (newBest) S.blitzBest = G.score;
+    const bonus = Math.floor(G.score / 100); if (bonus) addCoins(bonus, false);
+    title = G.timeUp ? (newBest && G.score > 0 ? '⏱ Time’s up! New best!' : '⏱ Time’s up!') : 'Out of room!';
+    info = `Blitz best ${S.blitzBest} · level ${gameLevel()}<br>🪙 +${G.coinsEarned} coins`;
+    if (newBest && G.score > 0) confetti();
   } else if (G.mode === 'adventure') {
     if (win) {
       const st = G.moves <= G.par ? 3 : G.moves <= G.par * 1.5 ? 2 : 1;
@@ -814,16 +867,16 @@ function finish(win) {
       addCoins(15, false);
     }
     const nb = G.score > S.daily.best; if (nb) S.daily.best = G.score;
-    title = G.sets >= DAILY_SETS && G.tray.every(x => !x) ? '📅 Puzzle done!' : '📅 Out of room!';
+    title = G.sets >= DAILY_SETS && G.tray.slice(0, 3).every(x => !x) ? '📅 Puzzle done!' : '📅 Out of room!';
     info = `Today's best ${S.daily.best} · 🔥 ${S.daily.streak} day streak<br>Come back tomorrow for a new puzzle`;
     main = 'Try again';
     if (nb) confetti();
   }
   S.games++; persist();
-  const sent = G.mode === 'classic' ? { mode: 'classic', score: G.score } : G.mode === 'daily' ? { mode: 'daily', score: G.score, day: today() } : win ? { mode: 'adventure', score: G.score, level: G.level } : null;
+  const sent = G.mode === 'classic' || G.mode === 'blitz' ? { mode: G.mode, score: G.score } : G.mode === 'daily' ? { mode: 'daily', score: G.score, day: today() } : win ? { mode: 'adventure', score: G.score, level: G.level } : null;
   if (sent) Cloud.score(sent).then(top => setTimeout(() => {
     const b = top && top[sent.mode === 'adventure' ? 'stars' : sent.mode];
-    if (b && b.you && $('over').classList.contains('show')) $('oInfo').innerHTML += `<br>🏆 You're <b>#${b.you.rank}</b> on the ${sent.mode === 'daily' ? 'today' : sent.mode === 'adventure' ? 'stars' : 'Classic'} leaderboard`;
+    if (b && b.you && $('over').classList.contains('show')) $('oInfo').innerHTML += `<br>🏆 You're <b>#${b.you.rank}</b> on the ${sent.mode === 'daily' ? 'today' : sent.mode === 'adventure' ? 'stars' : sent.mode === 'blitz' ? 'Blitz' : 'Classic'} leaderboard`;
   }, 1000));
   if (!win) SND.over();
   $('oTitle').innerHTML = title; $('oScore').textContent = G.score; $('oInfo').innerHTML = info; $('oMain').textContent = main; $('oStars').textContent = stars;
@@ -845,7 +898,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.datas
 async function go(where) {
   if (where === 'home') { leaveBattle(); document.body.classList.remove('battle'); menuText(); show('menu'); return; }
   if (where === 'lead') return openLead();
-  if (['classic', 'adventure', 'daily', 'battle'].includes(where)) {
+  if (['classic', 'adventure', 'daily', 'battle', 'blitz'].includes(where)) {
     if (Cloud.ready) await Cloud.ready;
     if (needName()) return openWho(() => go(where));
   }
@@ -857,6 +910,7 @@ async function go(where) {
   if (where === 'adventure') { buildLevelGrid(); show('levels'); return; }
   if (where === 'daily') return newGame('daily');
   if (where === 'battle') return openBattle();
+  if (where === 'blitz') return newGame('blitz');
 }
 function nextLevel() { let i = 0; while (S.adv[i]) i++; return Math.min(i + 1, LEVELS); }
 function buildLevelGrid() {
@@ -873,10 +927,11 @@ function buildLevelGrid() {
 function menuText() {
   const cont = LS.get(SAVE_KEY + '_classic');
   $('mClassic').textContent = (cont ? 'Continue · ' : '') + 'Best ' + S.best;
-  $('mAdv').textContent = 'Level ' + nextLevel() + ' · ' + S.adv.reduce((a, b) => a + (b || 0), 0) + ' ★';
-  $('mDaily').textContent = S.daily.date === today() ? `Today's best ${S.daily.best} · 🔥 ${S.daily.streak}` : (S.daily.streak ? `New puzzle! 🔥 ${S.daily.streak} day streak` : 'New puzzle today!');
+  $('mAdv').textContent = 'Lv ' + nextLevel() + ' · ' + S.adv.reduce((a, b) => a + (b || 0), 0) + '★';
+  $('mDaily').textContent = S.daily.date === today() ? `Best ${S.daily.best} · 🔥${S.daily.streak}` : (S.daily.streak ? `New! 🔥${S.daily.streak}` : 'New today!');
   $('soundBtn').textContent = S.sound ? '🔊' : '🔇';
   $('mName').textContent = myName() || 'Your name';
+  $('mBlitz').textContent = S.blitzBest ? 'Best ' + S.blitzBest : '90 seconds!';
   $('mCoins').textContent = S.coins;
   $('coinN').textContent = S.coins; $('mCoins').textContent = S.coins;
 }
