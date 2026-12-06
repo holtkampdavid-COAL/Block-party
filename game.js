@@ -95,7 +95,8 @@ function newGame(mode, level) {
   if (mode === 'adventure') buildLevel(level);
   if (mode === 'daily') { const d = today(); rnd = mulberry(+d.replace(/-/g, '')); prefill(6, 0); }
   if (mode === 'blitz') G.timeLeft = BLITZ_SECS;
-  G.tray = genSet().concat([null]);
+  if (mode === 'puzzle') { buildPuzzle(level); G.tray = G.queue.splice(0, 3); while (G.tray.length < 3) G.tray.push(null); G.tray.push(null); }
+  else G.tray = genSet().concat([null]);
   G.sets = 1;
   startPlay();
 }
@@ -175,6 +176,61 @@ function hazard(x, y, s, b) {
     ctx.fillStyle = hot ? '#ff3b4e' : '#1d1d35'; ctx.beginPath(); ctx.arc(cx, cy, s * (hot ? .32 + .03 * Math.sin(last / 90) : .3), 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.5, s * .05); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = `900 ${s * .38}px Nunito, system-ui`; ctx.fillText(b.tick, cx, cy + s * .02);
   }
+}
+// ---------- puzzle levels ----------
+// Built backwards so every puzzle can be solved: pick some lines, cut them into blocks, hand the player some of those
+// blocks (turned around) and leave the rest on the board with a gem in every line. Placing the hand clears them all.
+const PUZZLES = 40;
+let puzAttempt = 1;
+function buildPuzzle(n) {
+  rnd = mulberry(n * 104729 + 77);
+  const nLines = n < 6 ? 1 : n < 18 ? 2 : 3, hand = n < 4 ? 2 : n < 12 ? 3 : n < 25 ? 4 : 5;
+  for (let attempt = 0; attempt < 400; attempt++) {
+    G.board = emptyBoard();
+    // the lines all run the same way, so clearing one never takes blocks another one needs
+    const lines = [], dir = rnd() < .5 ? 'r' : 'c';
+    while (lines.length < nLines) { const l = dir + (rnd() * N | 0); if (!lines.includes(l)) lines.push(l); }
+    const inLine = (y, x) => lines.includes('r' + y) || lines.includes('c' + x);
+    const U = []; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (inLine(y, x)) U.push(y * N + x);
+    // cut the line cells into blocks of 2 to 5
+    const free = new Set(U), pieces = [];
+    while (free.size) {
+      const startI = [...free][rnd() * free.size | 0], want = 2 + (rnd() * 4 | 0), cells = [startI]; free.delete(startI);
+      while (cells.length < want) {
+        const nb = []; for (const id of cells) { const y = id / N | 0, x = id % N; for (const [dy, dx] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const yy = y + dy, xx = x + dx, j = yy * N + xx; if (yy >= 0 && xx >= 0 && yy < N && xx < N && free.has(j)) nb.push(j); } }
+        if (!nb.length) break; const j = nb[rnd() * nb.length | 0]; free.delete(j); cells.push(j);
+      }
+      pieces.push(cells);
+    }
+    const big = pieces.filter(p => p.length >= 2); if (big.length < hand) continue;
+    const pick = []; while (pick.length < hand) { const p = big[rnd() * big.length | 0]; if (!pick.includes(p)) pick.push(p); }
+    const handCells = new Set(pick.flat());
+    // every line needs a block from the hand and a block already on the board (for its gem)
+    const ok = lines.every(l => { const ids = U.filter(id => l[0] === 'r' ? (id / N | 0) === +l.slice(1) : id % N === +l.slice(1)); return ids.some(id => handCells.has(id)) && ids.some(id => !handCells.has(id)); });
+    if (!ok) continue;
+    for (const id of U) if (!handCells.has(id)) G.board[id / N | 0][id % N] = { k: rnd() * 8 | 0 };
+    for (const l of lines) { const ids = U.filter(id => !handCells.has(id) && (l[0] === 'r' ? (id / N | 0) === +l.slice(1) : id % N === +l.slice(1))); const g = ids[rnd() * ids.length | 0]; G.board[g / N | 0][g % N].gem = true; }
+    // a few extra blocks around them to get in the way
+    let extra = Math.min(3 + (n / 2 | 0), 16), t = 0;
+    while (extra > 0 && t++ < 300) {
+      const y = rnd() * N | 0, x = rnd() * N | 0, id = y * N + x;
+      if (G.board[y][x] || handCells.has(id) || inLine(y, x)) continue;
+      // never let a stray row or column fill up (counting the hand's blocks), or it could clear blocks a gem line needs
+      let rowN = 0, colN = 0; for (let j = 0; j < N; j++) { if (G.board[y][j] || handCells.has(y * N + j)) rowN++; if (G.board[j][x] || handCells.has(j * N + x)) colN++; }
+      if (rowN >= N - 2 || colN >= N - 2) continue;
+      G.board[y][x] = { k: rnd() * 8 | 0 }; extra--;
+    }
+    G.queue = pick.map(cells => {
+      const y0 = Math.min(...cells.map(id => id / N | 0)), x0 = Math.min(...cells.map(id => id % N));
+      let c = cells.map(id => [(id / N | 0) - y0, id % N - x0]);
+      for (let k = n >= 6 ? rnd() * 4 | 0 : 0; k > 0; k--) c = rot(c);
+      return mkPiece(c, rnd() * 8 | 0);
+    });
+    for (let i = G.queue.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [G.queue[i], G.queue[j]] = [G.queue[j], G.queue[i]]; }
+    break;
+  }
+  G.gemsTotal = G.gemsLeft = countGems();
+  rnd = Math.random;
 }
 const countGems = () => G.board.flat().filter(b => b && b.gem).length;
 const filled = () => G.board.flat().filter(Boolean).length;
@@ -543,8 +599,8 @@ function place(i, r, c) {
   if (gameLevel() > lvlBefore) { floatText('⚡ Level ' + gameLevel() + '!', W / 2, by + bs * .5, '#ffd23f', 44, 1.6); tip('Level ' + gameLevel() + ': trickier blocks!'); SND.win(); }
   if (G.tray.slice(0, 3).every(x => !x)) {
     if (G.mode === 'daily' && G.sets >= DAILY_SETS) { refresh(); save(); return setTimeout(() => finish(false), 700); }
-    G.tray = genSet().concat([G.tray[3] || null]); G.sets++;
-    dealHazards();
+    if (G.mode === 'puzzle') { const nx = G.queue.splice(0, 3); G.tray = [0, 1, 2].map(i => nx[i] || null).concat([G.tray[3] || null]); }
+    else { G.tray = genSet().concat([G.tray[3] || null]); G.sets++; dealHazards(); }
   }
   refresh(); afterMove();
 }
@@ -564,7 +620,7 @@ function clearCells(ids, ox, oy, k, byLine = false) {
   return gems;
 }
 function afterMove() {
-  if (G.mode === 'adventure' && G.gemsLeft <= 0) { save(); return setTimeout(() => finish(true), 700); }
+  if ((G.mode === 'adventure' || G.mode === 'puzzle') && G.gemsLeft <= 0) { save(); return setTimeout(() => finish(true), 700); }
   checkStuck(); save();
 }
 function checkStuck() {
@@ -572,6 +628,7 @@ function checkStuck() {
   G.stuck = !any;
   if (!G.stuck) { $('stuck').classList.remove('show'); return; }
   if (G.mode === 'battle') return battleOut();
+  if (G.mode === 'puzzle') return setTimeout(() => finish(false), 700);
   const canHelp = ['bomb', 'shuffle', 'undo', 'line', 'color', 'hammer'].some(k => (S.inv[k] > 0 || S.coins >= PRICE[k]) && (k !== 'undo' || G.undo));
   if (canHelp) setTimeout(() => { if (G && G.stuck && !G.over) $('stuck').classList.add('show'); }, 450);
   else setTimeout(() => finish(false), 800);
@@ -1000,9 +1057,9 @@ function refresh() {
   if (!G) return;
   $('score').textContent = G.score;
   const best = G.mode === 'classic' ? S.best : G.mode === 'blitz' ? S.blitzBest || 0 : G.mode === 'daily' ? (S.daily.date === today() ? S.daily.best : 0) : 0;
-  $('best').textContent = G.mode === 'battle' ? '⚔️ Block Battle' : G.mode === 'adventure' ? `Level ${G.level}` : `👑 ${Math.max(best, G.score)}`;
+  $('best').textContent = G.mode === 'battle' ? '⚔️ Block Battle' : G.mode === 'adventure' ? `Level ${G.level}` : G.mode === 'puzzle' ? `🧩 Puzzle ${G.level}` : `👑 ${Math.max(best, G.score)}`;
   const tl = Math.max(0, Math.ceil(G.timeLeft || 0));
-  $('goal').innerHTML = G.mode === 'classic' ? `⚡ Level ${gameLevel()}` : G.mode === 'blitz' ? `<span style="color:${tl <= 10 ? '#ff6b7d' : '#fff'}">⏱ ${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}</span> · ⚡ ${gameLevel()}` : G.mode === 'battle' ? battleGoal() : G.mode === 'adventure' ? `💎 ${Math.max(0, G.gemsLeft)} left` : G.mode === 'daily' ? `📅 Set ${G.sets}/${DAILY_SETS}` : '';
+  $('goal').innerHTML = G.mode === 'classic' ? `⚡ Level ${gameLevel()}` : G.mode === 'blitz' ? `<span style="color:${tl <= 10 ? '#ff6b7d' : '#fff'}">⏱ ${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}</span> · ⚡ ${gameLevel()}` : G.mode === 'battle' ? battleGoal() : G.mode === 'adventure' ? `💎 ${Math.max(0, G.gemsLeft)} left` : G.mode === 'puzzle' ? `💎 ${Math.max(0, G.gemsLeft)} · 🧱 ${G.tray.filter(Boolean).length + G.queue.length} blocks` : G.mode === 'daily' ? `📅 Set ${G.sets}/${DAILY_SETS}` : '';
   $('combo').innerHTML = G.combo ? `🔥 Combo ${G.combo} <span class="dots">${[0, 1, 2].map(j => `<i class="${j < 3 - G.since ? '' : 'off'}"></i>`).join('')}</span>` : '';
   document.querySelectorAll('#powers button').forEach(b => {
     const k = b.dataset.p, n = S.inv[k], badge = b.querySelector('b');
@@ -1020,6 +1077,7 @@ function startPlay() {
   show(null); $('stuck').classList.remove('show');
   document.body.classList.add('playing');
   document.body.classList.toggle('battle', G.mode === 'battle');
+  document.body.classList.toggle('puzzle', G.mode === 'puzzle');
   layout(); refresh(); checkStuck(); save();
   if (!S.turned) setTimeout(() => tip('Tip: tap a block to turn it ↻'), 900);
 }
@@ -1040,6 +1098,15 @@ function finish(win) {
     title = G.timeUp ? (newBest && G.score > 0 ? '⏱ Time’s up! New best!' : '⏱ Time’s up!') : 'Out of room!';
     info = `Blitz best ${S.blitzBest} · level ${gameLevel()}<br>🪙 +${G.coinsEarned} coins`;
     if (newBest && G.score > 0) confetti();
+  } else if (G.mode === 'puzzle') {
+    if (win) {
+      const st = Math.max(1, 4 - puzAttempt);
+      S.puz = S.puz || []; S.puz[G.level - 1] = Math.max(S.puz[G.level - 1] || 0, st);
+      addCoins(8 + G.level, false);
+      title = `🧩 Puzzle ${G.level} solved!`; stars = '⭐'.repeat(st) + '☆'.repeat(3 - st);
+      info = `${puzAttempt === 1 ? 'First try!' : 'Solved on try ' + puzAttempt} · 🪙 +${G.coinsEarned} coins`; main = G.level < PUZZLES ? 'Next puzzle' : 'Play again';
+      confetti(); SND.win();
+    } else { title = '🧩 Not quite!'; info = `💎 ${G.gemsLeft} gem${G.gemsLeft === 1 ? '' : 's'} left. Every block fits somewhere: try turning them.`; main = 'Try again'; }
   } else if (G.mode === 'adventure') {
     if (win) {
       const st = G.moves <= G.par ? 3 : G.moves <= G.par * 1.5 ? 2 : 1;
@@ -1079,11 +1146,12 @@ function confetti() { for (let i = 0; i < 6; i++) setTimeout(() => burst(W * (.2
 $('oMain').onclick = () => {
   if (G.mode === 'battle') return go('battle');
   if (G.mode === 'adventure' && G.gemsLeft <= 0 && G.level < LEVELS) newGame('adventure', G.level + 1);
+  else if (G.mode === 'puzzle') { const won = G.gemsLeft <= 0; puzAttempt = won ? 1 : puzAttempt + 1; newGame('puzzle', won && G.level < PUZZLES ? G.level + 1 : G.level); }
   else newGame(G.mode, G.level);
 };
 $('pauseBtn').onclick = () => { if (G && !G.over) show('pause'); };
 $('resume').onclick = () => show(null);
-$('restart').onclick = () => { if (G.mode === 'battle') return; if (G.mode === 'classic') LS.del(SAVE_KEY + '_classic'); newGame(G.mode, G.level); };
+$('restart').onclick = () => { if (G.mode === 'battle') return; if (G.mode === 'puzzle') puzAttempt++; if (G.mode === 'classic') LS.del(SAVE_KEY + '_classic'); newGame(G.mode, G.level); };
 $('giveUp').onclick = () => finish(false);
 document.querySelectorAll('#powers button').forEach(b => b.onclick = () => usePower(b.dataset.p));
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
@@ -1105,14 +1173,19 @@ async function go(where) {
   if (where === 'battle') return openBattle();
   if (where === 'blitz') return newGame('blitz');
 }
-function nextLevel() { let i = 0; while (S.adv[i]) i++; return Math.min(i + 1, LEVELS); }
+function nextLevel(L = S.adv, max = LEVELS) { let i = 0; while ((L || [])[i]) i++; return Math.min(i + 1, max); }
+let lvKind = 'adventure';
+document.querySelectorAll('#lvTabs button').forEach(b => b.onclick = () => { lvKind = b.dataset.k; buildLevelGrid(); });
 function buildLevelGrid() {
-  const nx = nextLevel(), g = $('lvGrid'); g.innerHTML = '';
-  for (let n = 1; n <= LEVELS; n++) {
-    const b = document.createElement('button'); const st = S.adv[n - 1] || 0;
+  const puz = lvKind === 'puzzle', L = puz ? S.puz || [] : S.adv, max = puz ? PUZZLES : LEVELS;
+  document.querySelectorAll('#lvTabs button').forEach(b => b.classList.toggle('on', b.dataset.k === lvKind));
+  $('lvWhy').textContent = puz ? 'Use exactly the blocks you get to clear every 💎 line. Tap blocks to turn them!' : 'Clear the lines with 💎 gems to collect them all.';
+  const nx = nextLevel(L, max), g = $('lvGrid'); g.innerHTML = '';
+  for (let n = 1; n <= max; n++) {
+    const b = document.createElement('button'); const st = L[n - 1] || 0;
     b.className = 'lv' + (n > nx ? ' lock' : n === nx ? ' next' : '');
     b.innerHTML = n > nx ? '🔒' : `${n}<small>${'★'.repeat(st)}</small>`;
-    if (n <= nx) b.onclick = () => newGame('adventure', n);
+    if (n <= nx) b.onclick = () => { if (puz) puzAttempt = 1; newGame(lvKind, n); };
     g.appendChild(b);
   }
   setTimeout(() => { const el = g.querySelector('.next'); if (el) el.scrollIntoView({ block: 'center' }); }, 0);
