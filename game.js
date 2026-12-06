@@ -832,9 +832,28 @@ function openWho(then) {
   afterWho = then || null;
   $('whoName').value = myName(); $('whoPin').value = ''; $('whoMsg').textContent = ''; $('whoMsg').className = 'msg';
   $('whoBack').style.display = '';
+  pinMode('', null);
+  if (myName()) checkWho();
   show('who'); setTimeout(() => { try { $('whoName').focus(); } catch (e) { } }, 50);
 }
 const cleanName = v => String(v || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12);
+// As the name is typed, say whether this is a new player (make up a PIN) or a name that already plays (type your PIN).
+let whoT = 0, whoSeq = 0;
+function pinMode(name, kind) {
+  const L = $('whoPinL'), h = $('whoHint'), p = $('whoPin');
+  h.className = 'pinhint' + (kind === 'new' ? ' new' : '');
+  if (kind === 'new') { L.textContent = 'Make up a 4-number PIN'; h.textContent = `New player! Make up any 4 numbers and remember them. That's your passcode to be ${name} on any phone and in every game.`; p.type = 'tel'; }
+  else if (kind === 'taken') { L.textContent = 'Your PIN'; h.textContent = `${name} already plays here. If that's you, type the PIN you made. If not, pick another name.`; p.type = 'password'; }
+  else if (kind === 'mine') { L.textContent = 'Your PIN'; h.textContent = `That's you on this phone. Type your PIN if you have one.`; p.type = 'password'; }
+  else { L.textContent = "PIN (make one up if you're new)"; h.textContent = ''; p.type = 'tel'; }
+}
+async function checkWho() {
+  const name = cleanName($('whoName').value), seq = ++whoSeq;
+  if (name.length < 2 || !Cloud.on) return pinMode(name, Cloud.on ? null : 'new');
+  try { const r = await Cloud.call('POST', 'name', { name, check: true }); if (seq === whoSeq) pinMode(name, r.status === 'mine' ? 'mine' : 'new'); }
+  catch (err) { if (seq === whoSeq) pinMode(name, err.status === 409 && err.data && err.data.taken ? 'taken' : null); }
+}
+$('whoName').addEventListener('input', () => { clearTimeout(whoT); whoT = setTimeout(checkWho, 450); });
 function whoMsg(t, ok) { $('whoMsg').textContent = t; $('whoMsg').className = 'msg' + (ok ? ' ok' : ''); }
 function freshSave() { const keep = { sound: S.sound, theme: S.theme }; for (const k of Object.keys(S)) delete S[k]; Object.assign(S, JSON.parse(JSON.stringify(DEFAULTS)), keep, { t: 1 }); LS.del(SAVE_KEY + '_classic'); persist(false); }
 $('whoForm').onsubmit = async e => {
@@ -850,14 +869,14 @@ $('whoForm').onsubmit = async e => {
     catch (err) {
       if (err.status !== 409 || !err.data.taken) throw err;
       if (!err.data.hasPin) return whoMsg(err.message);
-      if (!/^\d{4}$/.test(pin)) return whoMsg(err.data.name + ' is taken. If that’s you, type your PIN.');
+      if (!/^\d{4}$/.test(pin)) { pinMode(err.data.name, 'taken'); return whoMsg(err.data.name + ' already plays here. If that’s you, type your PIN.'); }
       await Cloud.call('POST', 'restore', { name, pin, profile: {} });      // the same player as in Gobble Town
       freshSave();
       Cloud.player = await Cloud.call('POST', 'hello', {}); await Cloud.sync();
       return whoDone('Welcome back, ' + err.data.name + '!');
     }
     if (r.status === 'mine' && r.mineHasPin) return whoDone();
-    if (!/^\d{4}$/.test(pin)) return whoMsg('Now pick a 4-number PIN, so you can be ' + name + ' on other phones and games.');
+    if (!/^\d{4}$/.test(pin)) { pinMode(name, 'new'); return whoMsg('Make up 4 numbers for your PIN and remember them.'); }
     if (cur && cur.toLowerCase() !== name.toLowerCase()) {   // someone else on this phone: a new player for them
       freshSave(); Cloud.player = await Cloud.call('POST', 'hello', { fresh: true });
     }
