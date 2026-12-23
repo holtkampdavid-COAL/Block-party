@@ -111,7 +111,7 @@
     c.shadowColor = '#272a4766';
     c.shadowOffsetY = size * .075;
     c.shadowBlur = size * .13;
-    headline(c, 'CHICAGO', w / 2, titleY, size, CREAM);
+    headline(c, "TEDDY'S", w / 2, titleY, size, CREAM);
     c.shadowBlur = 0;
     c.shadowOffsetY = 0;
     headline(c, 'BLOCK PARTY', w / 2, titleY + size * .77, size * .60, '#b7e7f4');
