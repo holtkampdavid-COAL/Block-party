@@ -1,4 +1,4 @@
-/* Chicago Block Party: ward names, the neighbors who cheer your combos, and Chicago sounds.
+/* Teddy's Block Party: ward names, the neighbors who cheer your combos, and Chicago sounds.
    Loaded after game.js, so it can use its shared helpers (S, tone, $, ...). */
 'use strict';
 

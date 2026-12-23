@@ -1,5 +1,5 @@
 'use strict';
-/* Chicago Block Party: a phone-first block puzzle. No build step. */
+/* Teddy's Block Party: a phone-first block puzzle. No build step. */
 const N = 8;
 const $ = id => document.getElementById(id);
 const cv = $('cv'); let ctx = cv.getContext('2d');
